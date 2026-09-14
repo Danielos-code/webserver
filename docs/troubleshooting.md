@@ -67,3 +67,68 @@ Daemon später, Container über den externen Proxy zu erreichen.
 ### Lehre daraus
 Prozesse wie docker oder die aktuelle shell-Session ist immer nur auf dem Stand als sie gestartet wurde. 
 Alle Änderungen die man danach gemacht hat, kennt sie nicht, bis man sie aktualisiert bzw neustartet.
+
+---
+
+## #2 — `curl http://localhost:8080` liefert 503 vom Firmenproxy statt der nginx-Seite
+
+**Etappe:** 1 · **System:** Ubuntu 24.04 in VirtualBox, Netz mit HTTP-Proxy
+
+### Symptom
+
+Ein nginx-Container lief nachweislich (`docker ps` zeigte `Up`, Portweiterleitung
+`0.0.0.0:8080->80/tcp` war gesetzt). Trotzdem:
+
+```
+HTTP/1.1 503 Service Unavailable
+Server: squid/3.3.8
+X-Squid-Error: ERR_CONNECT_FAIL 111
+Via: 1.1 proxyserver (squid/3.3.8)
+```
+
+### Diagnose
+
+Entscheidend ist, **wer** geantwortet hat: `Server: squid` und `Via: ... squid`.
+Die Antwort kam nicht von nginx, sondern vom Proxy. Nginx hat die Anfrage nie
+gesehen.
+
+### Ursache
+
+In der Shell ist `http_proxy=http://proxy.firmennetz.intern:3128` gesetzt, aber kein
+`no_proxy`. curl hält sich ausnahmslos daran und schickt *jede* Anfrage an den
+Proxy — auch die an `localhost`. Der Proxy hat den Auftrag ausgeführt und auf
+**seinem eigenen** `localhost` Port 8080 gesucht. Dort läuft nichts, daher
+`ERR_CONNECT_FAIL 111` (Connection refused).
+
+### Lösung
+
+Sofort, zum Nachweis dass nginx lief:
+
+```bash
+curl --noproxy '*' -I http://localhost:8080     # -> HTTP/1.1 200 OK, Server: nginx
+```
+
+Dauerhaft, in `/etc/environment`:
+
+```
+no_proxy="localhost,127.0.0.1,::1,.local"
+NO_PROXY="localhost,127.0.0.1,::1,.local"
+```
+
+Beide Schreibweisen, weil es keinen Standard gibt und Programme
+unterschiedlich nachsehen. Wirksam erst nach erneuter Anmeldung (siehe #1) —
+fuer die laufende Shell genuegt `export`.
+
+Firefox nutzt unter Ubuntu die Systemeinstellungen und braucht denselben
+Ausnahmeeintrag in den Netzwerkeinstellungen.
+
+### Lehre daraus
+
+`localhost` ist kein Ort, sondern ein relativer Begriff: es bedeutet immer "der,
+der gerade fragt". Die Frage ist nie *wo* localhost liegt, sondern **wer** die
+Anfrage stellt.
+
+Dasselbe Muster ist in dieser Etappe zweimal aufgetreten — beim Proxy (dessen
+localhost der Proxyserver ist) und beim Container (dessen localhost der
+Container ist). Bei jedem Verbindungsproblem lohnt daher die Frage: Aus wessen
+Sicht ist dieser Name oder diese Adresse gemeint?
