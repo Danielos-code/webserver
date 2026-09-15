@@ -1,0 +1,190 @@
+# Befehlsreferenz
+
+Alle Befehle, die in diesem Projekt tatsächlich verwendet wurden, mit kurzer
+Erklärung. Wächst mit jeder Etappe mit.
+
+> Nichts davon muss auswendig gewusst werden. Wichtig ist zu wissen, *dass* es
+> für ein Problem einen Befehl gibt. Jede Docker-Unterebene erklärt sich selbst:
+> `docker volume --help`, `docker run --help`.
+
+---
+
+## Docker — System und Diagnose
+
+| Befehl | Zweck |
+|---|---|
+| `docker --version` | Version der CLI |
+| `docker compose version` | Version des Compose-Plugins |
+| `systemctl is-active docker` | Läuft der Daemon? |
+| `systemctl show docker --property=Environment` | Welche Umgebung kennt der Daemon? (Proxy!) |
+| `sudo systemctl daemon-reload` | systemd neu einlesen nach Änderung an einer Unit |
+| `sudo systemctl restart docker` | Daemon mit neuer Umgebung neu starten |
+
+Die CLI (`docker`) führt nichts selbst aus, sie spricht über den Socket
+`/var/run/docker.sock` mit dem Daemon (`dockerd`), der als root läuft.
+
+## Images
+
+| Befehl | Zweck |
+|---|---|
+| `docker images` | Lokal vorhandene Images |
+| `docker pull <image>` | Image holen, ohne es zu starten |
+| `docker image history <image>` | Aus welchen Schichten besteht das Image? |
+| `docker image prune` | Ungenutzte Images aufräumen |
+
+Ein Imagename wird still vervollständigt:
+`nginx` → `docker.io/library/nginx:latest`
+(Registry / Namensraum / Tag).
+
+## Container — Lebenszyklus
+
+| Befehl | Zweck |
+|---|---|
+| `docker run <image>` | **Neuen** Container erzeugen und starten (pull + create + start) |
+| `docker start <name>` | **Vorhandenen** Container wieder starten |
+| `docker stop <name>` | Container stoppen |
+| `docker ps` | Laufende Container |
+| `docker ps -a` | Alle Container, auch gestoppte |
+| `docker ps -aq` | Nur die IDs (`-q` = quiet), praktisch für `$(...)` |
+| `docker rm <name>` | Gestoppten Container löschen |
+| `docker rm -f <name>` | Container löschen, auch wenn er läuft |
+| `docker rm -f $(docker ps -aq)` | Alle Container löschen |
+| `docker container prune` | Alle gestoppten Container löschen |
+
+`docker run` erzeugt **immer** einen neuen Container. Mehrfaches Ausführen
+ergibt mehrere Container aus demselben Image.
+
+Status `Exited (0)` = sauber beendet, alles andere ist ein Fehlercode.
+
+## Container — wichtige Optionen bei `run`
+
+| Option | Bedeutung |
+|---|---|
+| `-d` | detached — läuft im Hintergrund, Terminal bleibt frei |
+| `--name <name>` | Eigener Name statt zufälligem `peaceful_feistel` |
+| `--rm` | Container löscht sich beim Stoppen selbst (gut für Experimente) |
+| `-p 8080:80` | Portweiterleitung `<host>:<container>` |
+| `-e KEY=wert` | Umgebungsvariable im Container setzen |
+| `-v name:/pfad` | Volume einhängen `<volume>:<pfad im container>` |
+| `-it` | Interaktiv mit Terminal (für Shells) |
+
+`EXPOSE` im Image ist **nur Dokumentation** und öffnet nichts. Erst `-p` baut
+die Brücke vom Host in den Container.
+
+## Container — hineinschauen
+
+| Befehl | Zweck |
+|---|---|
+| `docker logs <name>` | Alles, was der Container nach stdout geschrieben hat |
+| `docker logs -f <name>` | Laufend mitlesen |
+| `docker exec -it <name> bash` | Interaktive Shell **im laufenden** Container |
+| `docker exec <name> printenv` | Umgebungsvariablen im Container |
+| `docker inspect <name>` | Vollständige Konfiguration als JSON |
+| `docker inspect <name> --format '{{json .Config.Volumes}}'` | Gezielt ein Feld auslesen |
+
+`docker logs` ist das **erste** Werkzeug, wenn ein Container sofort wieder
+stirbt.
+
+## Volumes
+
+| Befehl | Zweck |
+|---|---|
+| `docker volume ls` | Alle Volumes (lange Hex-Namen = anonym) |
+| `docker volume create <name>` | Named Volume anlegen |
+| `docker volume inspect <name>` | Details, u.a. `Mountpoint` auf dem Host |
+| `docker volume prune -f` | Verwaiste Volumes löschen |
+
+`docker rm` löscht Container, **nicht** deren Volumes. Anonyme Volumes bleiben
+sonst dauerhaft auf der Platte liegen.
+
+- **Named Volume** (`-v name:/pfad`) — Docker verwaltet den Ort, portabel.
+  Für Daten, die die Anwendung selbst verwaltet.
+- **Bind Mount** (`-v /host/pfad:/pfad`) — eigener Ordner, maschinenspezifisch.
+  Für Konfiguration, die im Editor bearbeitet und versioniert wird.
+
+## PostgreSQL
+
+| Befehl | Zweck |
+|---|---|
+| `docker exec -it db psql -U postgres` | Interaktiv in die Datenbank |
+| `docker exec -it db psql -U postgres -c "SELECT 1;"` | Einzelne Anweisung ausführen und beenden |
+| `docker exec db printenv PGDATA` | Wohin schreibt PostgreSQL seine Daten? |
+
+Pflicht beim Start: `-e POSTGRES_PASSWORD=...`
+Optional: `POSTGRES_USER`, `POSTGRES_DB`
+
+### Innerhalb von psql
+
+| Eingabe | Zweck |
+|---|---|
+| `\l` | Datenbanken auflisten |
+| `\dt` | Tabellen auflisten |
+| `\d <tabelle>` | Aufbau einer Tabelle |
+| `\conninfo` | Mit wem bin ich verbunden? |
+| `\q` | Beenden |
+| `Strg+C` | Angefangene Eingabe abbrechen |
+
+Der Prompt verrät den Zustand:
+
+| Prompt | Bedeutung |
+|---|---|
+| `postgres=#` | bereit für eine neue Anweisung |
+| `postgres-#` | Anweisung offen — es fehlt ein `;` |
+| `postgres'#` | offenes Anführungszeichen |
+| `postgres(#` | offene Klammer |
+
+### SQL-Grundgerüst
+
+```sql
+CREATE TABLE notizen (
+    id       SERIAL PRIMARY KEY,   -- zählt automatisch hoch, identifiziert eindeutig
+    inhalt   TEXT NOT NULL,        -- darf nicht leer sein
+    angelegt TIMESTAMP DEFAULT now()  -- wird automatisch gesetzt
+);
+
+INSERT INTO notizen (inhalt) VALUES ('Text');
+SELECT * FROM notizen;
+```
+
+Das Semikolon beendet die Anweisung — ohne es wird nicht ausgeführt.
+
+## Netzwerkdiagnose (hinter einem Proxy)
+
+| Befehl | Zweck |
+|---|---|
+| `env \| grep -i proxy` | Proxy-Variablen der aktuellen Shell |
+| `curl -I <url>` | Nur die Kopfzeilen abrufen |
+| `curl --noproxy '*' -I <url>` | Einmalig am Proxy vorbei |
+| `getent hosts <name>` | Namensauflösung prüfen |
+
+`ping` funktioniert hinter einem HTTP-Proxy grundsätzlich nicht (ICMP wird nicht
+weitergeleitet) — das ist kein Befund.
+
+Antwortet `Server: squid` oder steht ein `Via:`-Header in der Antwort, kommt sie
+vom Proxy und nicht vom eigentlichen Ziel.
+
+## Linux — was hier gebraucht wurde
+
+| Befehl | Zweck |
+|---|---|
+| `id` | Gruppen des **laufenden Prozesses** (beim Login eingefroren) |
+| `id -nG <user>` | Gruppen laut aktueller Benutzerdatenbank |
+| `newgrp <gruppe>` | Neue Shell mit zusätzlicher Gruppe, ohne Neuanmeldung |
+| `ls -l <datei>` | Rechte, Besitzer, Gruppe |
+| `sudo tee <datei>` | Als root in eine Datei schreiben (auch mit `>>` via `-a`) |
+
+Dateirechte lesen: `srw-rw---- root docker`
+→ Typ `s` (Socket), Besitzer `rw-`, Gruppe `rw-`, Rest `---` = 660
+
+## Git
+
+| Befehl | Zweck |
+|---|---|
+| `git init` | Repository anlegen |
+| `git branch -m main` | Branch umbenennen |
+| `git status --short` | Was hat sich geändert? |
+| `git add <pfad>` | Änderungen zum Commit vormerken |
+| `git commit -m "..."` | Commit erstellen |
+| `git log --oneline` | Historie kompakt |
+| `git checkout -- <datei>` | Datei auf den letzten Commit zurücksetzen |
+| `git show <commit>:<datei>` | Eine Datei aus einem alten Commit ansehen |
