@@ -2,6 +2,10 @@
 
 Echte Probleme aus dem Aufbau dieses Projekts, mit Diagnoseweg und Lösung.
 
+> Hinweis: Hostnamen der genutzten Netzinfrastruktur sind anonymisiert
+> (`proxy.firmennetz.intern`, `proxyserver`). Der technische Ablauf ist
+> unverändert.
+
 ---
 
 ## #1 — `docker run` scheitert mit `i/o timeout`, obwohl apt und curl funktionieren
