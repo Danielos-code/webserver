@@ -1,0 +1,8 @@
+# Echte Werte dieser Maschine — niemals ins Repository
+.env
+*.local
+*.local.*
+
+# Betriebssystem-Krempel
+.DS_Store
+Thumbs.db
