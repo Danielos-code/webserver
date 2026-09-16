@@ -102,6 +102,30 @@ sonst dauerhaft auf der Platte liegen.
 - **Bind Mount** (`-v /host/pfad:/pfad`) — eigener Ordner, maschinenspezifisch.
   Für Konfiguration, die im Editor bearbeitet und versioniert wird.
 
+## Netzwerke
+
+| Befehl | Zweck |
+|---|---|
+| `docker network ls` | Alle Netzwerke auflisten |
+| `docker network create <name>` | Eigenes Netzwerk anlegen |
+| `docker network connect <netz> <container>` | Container in ein Netzwerk hängen |
+| `docker network disconnect <netz> <container>` | Container aus einem Netzwerk nehmen |
+| `docker network inspect <netz>` | Wer haengt drin, mit welcher IP? |
+| `docker run --network <netz> ...` | Container gleich im richtigen Netzwerk starten |
+
+Im **Standardnetzwerk** `bridge` werden Containernamen **nicht** aufgelöst.
+In **selbst angelegten** Netzwerken schon — dort betreibt Docker einen
+eingebauten DNS-Server. Deshalb funktioniert `DB_HOST=db`.
+
+Namen pruefen, von einem Wegwerf-Container aus:
+
+```bash
+docker run --rm --network wiki-net alpine getent hosts db
+```
+
+`localhost` bedeutet in einem Container immer „dieser Container" — nie der
+Host und nie ein anderer Container.
+
 ## PostgreSQL
 
 | Befehl | Zweck |

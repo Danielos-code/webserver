@@ -93,3 +93,46 @@ Als Faustregel für dieses Projekt:
 
 Ob ein Dateikopie des Volume-Verzeichnisses ein taugliches Backup ergibt, ist
 noch nicht geklärt — siehe Etappe 7.
+
+---
+
+## E3 — Eigenes Docker-Netzwerk statt des Standardnetzwerks
+
+**Etappe:** 3 · **Status:** entschieden
+
+### Kontext
+
+Wiki.js muss PostgreSQL erreichen. Beide laufen in getrennten Containern, also
+auf — aus ihrer Sicht — verschiedenen Rechnern.
+
+Erster Versuch mit `DB_HOST=localhost` schlug fehl (`ECONNREFUSED`): `localhost`
+bedeutet im Container „der Container selbst", und dort lauscht keine Datenbank.
+
+### Betrachtete Alternativen
+
+| Option | Bewertung |
+|---|---|
+| IP-Adresse des db-Containers eintragen | Funktioniert, aber die IP vergibt Docker beim Start neu. Nicht reproduzierbar, auf einer anderen Maschine anders. |
+| Standardnetzwerk `bridge` benutzen | Dort löst Docker Containernamen **nicht** auf. Nur IP-Adressen möglich — siehe oben. |
+| **Eigenes Netzwerk anlegen** | In selbst angelegten Netzwerken löst Dockers eingebauter DNS Containernamen zu IP-Adressen auf. |
+
+### Entscheidung
+
+Eigenes Netzwerk `wiki-net`; alle Container des Projekts hängen dort.
+Wiki.js erreicht die Datenbank über `DB_HOST=db`, also über den Containernamen.
+
+```bash
+docker network create wiki-net
+docker network connect wiki-net db
+```
+
+### Konsequenz
+
+Der Verbindungsstring ist maschinenunabhängig und funktioniert unverändert auf
+jedem Rechner — Voraussetzung für den Umzug in Etappe 8.
+
+### Nachgewiesen
+
+`wiki`-Container gelöscht und neu erzeugt: Artikel, Login und Einstellungen
+waren unverändert vorhanden. Der Anwendungscontainer enthält keine Daten; alles
+liegt in PostgreSQL und damit im Volume `wiki-db-data`.
