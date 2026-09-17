@@ -209,3 +209,61 @@ ab, wenn die Variable fehlt — statt mit einem Folgefehler aus der Datenbank.
 
 Wer das Repository klont, sieht an `.env.example`, welche Werte er braucht,
 bekommt aber keine fremden Zugangsdaten.
+
+---
+
+## E6 — Nginx als Reverse Proxy vor Wiki.js
+
+**Etappe:** 5 · **Status:** entschieden
+
+### Kontext
+
+Wiki.js bringt einen eigenen Webserver mit und war unter Port 3000 direkt
+erreichbar. Fuer ein einzelnes Wiki im Heimnetz haette das genuegt.
+
+### Entscheidung
+
+Ein nginx-Container nimmt auf Port 80 alle Anfragen entgegen und reicht sie an
+`http://wiki:3000` weiter. Die Portfreigabe bei `wiki` wurde entfernt.
+
+### Begruendung
+
+| Grund | Nutzen |
+|---|---|
+| Standardport | `http://localhost` statt `http://localhost:3000` |
+| Ein Eingang | Weitere Anwendungen koennen spaeter dahinter haengen |
+| HTTPS | Verschluesselung wird an einer Stelle eingerichtet, nicht je Anwendung |
+| Angriffsflaeche | Nur nginx ist von aussen erreichbar, wiki und db nicht mehr |
+
+Der letzte Punkt entspricht dem Umgang mit der Datenbank: erreichbar ist nur,
+was erreichbar sein muss.
+
+### Details
+
+**`proxy_pass http://wiki:3000`** nutzt den Service-Namen, keine IP — moeglich,
+weil beide Container im selben Compose-Netzwerk liegen (siehe E3).
+
+**Die `proxy_set_header`-Zeilen** reichen die urspruengliche Absenderadresse
+durch. Ohne sie sieht Wiki.js als Absender jeder Anfrage nur den
+nginx-Container.
+
+**`proxy_http_version 1.1` plus Upgrade/Connection** halten die WebSocket-
+Verbindung offen, die Wiki.js fuer die Oberflaeche benutzt.
+
+**Bind Mount statt Named Volume** fuer die Konfiguration
+(`./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro`): Die Datei wird im
+Editor bearbeitet und liegt im Repository. `:ro` verhindert Schreibzugriff des
+Containers.
+
+### Betrieb
+
+Eine geaenderte Konfiguration wirkt nicht von selbst — der Prozess laeuft mit
+dem Stand von seinem Start. Erst pruefen, dann neu einlesen:
+
+```bash
+docker compose exec nginx nginx -t
+docker compose exec nginx nginx -s reload
+```
+
+`reload` ist gegenueber `restart` vorzuziehen: laufende Anfragen werden noch
+fertig bedient.

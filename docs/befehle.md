@@ -135,6 +135,27 @@ POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD fehlt}
 
 `:?` bedeutet: fehlt die Variable, abbrechen und diesen Text anzeigen.
 
+## Nginx
+
+| Befehl | Zweck |
+|---|---|
+| `docker compose exec nginx nginx -t` | Konfiguration auf Fehler pruefen |
+| `docker compose exec nginx nginx -s reload` | Konfiguration neu einlesen, ohne Unterbrechung |
+| `docker compose restart nginx` | Container komplett neu starten |
+| `docker compose logs nginx` | Zugriffe und Fehler ansehen |
+
+Eine geaenderte Konfigurationsdatei wirkt **nicht** von selbst. Erst `-t`
+pruefen, dann `-s reload`.
+
+Die wichtigste Zeile der Konfiguration:
+
+```nginx
+proxy_pass http://wiki:3000;
+```
+
+Gib die Anfrage weiter an den Container namens `wiki`, Port 3000. Der Name
+funktioniert, weil beide im selben Compose-Netzwerk liegen.
+
 ## Netzwerke
 
 | Befehl | Zweck |
