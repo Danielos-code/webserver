@@ -1,0 +1,47 @@
+@startuml
+title Seitenaufruf im Wiki - Weg einer Anfrage durch die Container
+
+|Browser|
+start
+:http://localhost aufrufen;
+:HTTP-Anfrage an Port 80;
+
+|#AntiqueWhite|nginx|
+:Anfrage auf Port 80 entgegennehmen;
+:Header mit Absenderinformationen ergaenzen
+(Host, X-Real-IP, X-Forwarded-For);
+:Weiterleiten an http://wiki:3000;
+note right
+  Der Name "wiki" wird vom
+  eingebauten DNS im Netzwerk
+  webserver_default aufgeloest.
+  Nur deshalb genuegt der Name
+  statt einer IP-Adresse.
+end note
+
+|#LightBlue|wiki|
+:Anfrage verarbeiten;
+if (Inhalt aus der Datenbank noetig?) then (ja)
+  :SQL-Abfrage an db:5432;
+
+  |#LightGreen|db|
+  :Abfrage ausfuehren;
+  :Daten aus dem Volume
+  wiki-db-data lesen;
+  :Ergebnis zurueckliefern;
+
+  |#LightBlue|wiki|
+  :HTML aus den Daten erzeugen;
+else (nein)
+  :Statische Datei ausliefern;
+endif
+:Antwort an nginx senden;
+
+|#AntiqueWhite|nginx|
+:Antwort an den Browser durchreichen;
+
+|Browser|
+:Seite anzeigen;
+stop
+
+@enduml

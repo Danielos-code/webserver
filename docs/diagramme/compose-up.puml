@@ -1,0 +1,56 @@
+@startuml
+title docker compose up -d - was dabei passiert
+
+start
+:docker compose up -d;
+
+:docker-compose.yml einlesen;
+:Variablen aus .env ersetzen;
+
+if (DB_PASSWORD vorhanden?) then (nein)
+  :Abbruch mit Meldung
+  "DB_PASSWORD fehlt";
+  stop
+else (ja)
+endif
+
+:Netzwerk webserver_default anlegen,
+falls noch nicht vorhanden;
+
+if (Volume wiki-db-data vorhanden?) then (nein)
+  :Abbruch - das Volume ist als
+  external deklariert und wird
+  nicht automatisch angelegt;
+  stop
+else (ja)
+endif
+
+partition "Reihenfolge durch depends_on" {
+  :Container db starten;
+  if (Volume bereits initialisiert?) then (nein)
+    :Datenbank neu anlegen,
+    POSTGRES_PASSWORD setzen;
+  else (ja)
+    :Vorhandene Daten oeffnen;
+  endif
+
+  :Container wiki starten;
+  :Verbindung zu db:5432 aufbauen;
+  if (Datenbank erreichbar?) then (nein)
+    :Bis zu 10 mal erneut versuchen;
+  else (ja)
+  endif
+  :HTTP-Server auf Port 3000 starten;
+
+  :Container nginx starten;
+  :nginx/default.conf einlesen
+  (Bind Mount aus dem Projektordner);
+  :Auf Port 80 lauschen;
+}
+
+:Port 80 des nginx-Containers
+auf den Host freigeben;
+
+stop
+
+@enduml
