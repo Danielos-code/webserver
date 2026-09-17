@@ -102,6 +102,39 @@ sonst dauerhaft auf der Platte liegen.
 - **Bind Mount** (`-v /host/pfad:/pfad`) — eigener Ordner, maschinenspezifisch.
   Für Konfiguration, die im Editor bearbeitet und versioniert wird.
 
+## Docker Compose
+
+Beschreibt den kompletten Stack in `docker-compose.yml`. Alle Befehle werden im
+Verzeichnis ausgefuehrt, in dem diese Datei liegt.
+
+| Befehl | Zweck |
+|---|---|
+| `docker compose up -d` | Alles starten (im Hintergrund) |
+| `docker compose down` | Alles stoppen und Container loeschen — **Volumes bleiben** |
+| `docker compose down -v` | Dasselbe, **plus alle Volumes des Projekts** — Daten weg |
+| `docker compose ps` | Status der Services |
+| `docker compose logs <service>` | Logs eines Services |
+| `docker compose logs -f` | Alle Logs laufend mitlesen |
+| `docker compose restart <service>` | Einzelnen Service neu starten |
+| `docker compose config` | Datei mit aufgeloesten Variablen anzeigen |
+| `docker compose pull` | Neuere Images holen |
+
+Compose benennt alles nach dem Projekt, und das ist der Ordnername:
+`webserver_default` (Netzwerk), `webserver-db-1` (Container).
+Im Netzwerk heissen die Container aber nach ihrem Service — also `db` und `wiki`.
+
+Ein eigener `networks:`-Abschnitt ist nicht noetig: Compose legt fuer das
+Projekt automatisch ein Netzwerk an.
+
+Variablen kommen aus der Datei `.env` im selben Verzeichnis, die Compose von
+selbst einliest:
+
+```yaml
+POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD fehlt}
+```
+
+`:?` bedeutet: fehlt die Variable, abbrechen und diesen Text anzeigen.
+
 ## Netzwerke
 
 | Befehl | Zweck |

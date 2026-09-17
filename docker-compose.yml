@@ -1,0 +1,28 @@
+services:
+
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD fehlt - .env anlegen, siehe .env.example}
+    volumes:
+      - wiki-db-data:/var/lib/postgresql
+    restart: unless-stopped
+
+  wiki:
+    image: requarks/wiki:2
+    depends_on:
+      - db
+    environment:
+      DB_TYPE: postgres
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASS: ${DB_PASSWORD:?DB_PASSWORD fehlt - .env anlegen, siehe .env.example}
+      DB_NAME: wiki
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+volumes:
+  wiki-db-data:
+    external: true

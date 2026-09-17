@@ -136,3 +136,76 @@ jedem Rechner — Voraussetzung für den Umzug in Etappe 8.
 `wiki`-Container gelöscht und neu erzeugt: Artikel, Login und Einstellungen
 waren unverändert vorhanden. Der Anwendungscontainer enthält keine Daten; alles
 liegt in PostgreSQL und damit im Volume `wiki-db-data`.
+
+---
+
+## E4 — Docker Compose statt einzelner docker-run-Befehle
+
+**Etappe:** 4 · **Status:** entschieden
+
+### Kontext
+
+Der Stack bestand aus drei getrennten Handgriffen: Netzwerk anlegen, zwei lange
+`docker run`-Befehle. Nicht aufgeschrieben, nicht reproduzierbar, fehleranfaellig.
+
+### Entscheidung
+
+Eine `docker-compose.yml` beschreibt den kompletten Stack. Starten und Stoppen
+mit `docker compose up -d` und `docker compose down`.
+
+### Details und Begruendungen
+
+**Kein eigener `networks:`-Abschnitt.** Compose legt fuer das Projekt
+automatisch ein Netzwerk an, in dem die Services unter ihrem Service-Namen
+erreichbar sind. `DB_HOST: db` funktioniert daher unveraendert.
+
+**`volumes: wiki-db-data: external: true`.** Das Volume wurde in Etappe 2 von
+Hand angelegt und enthaelt bereits Daten. `external` sagt Compose, es nur zu
+benutzen und nicht zu verwalten. Nebeneffekt: auch `docker compose down -v`
+loescht es nicht.
+
+**Image-Tags festgenagelt** (`postgres:18`, `requarks/wiki:2`) statt `latest`.
+`latest` ist kein Versprechen, sondern nur ein Name, der morgen auf etwas
+anderes zeigen kann.
+
+**`restart: unless-stopped`** startet die Container nach Absturz oder Neustart
+des Rechners wieder, aber nicht, wenn sie absichtlich gestoppt wurden.
+
+### Offen
+
+`external: true` bedeutet, dass das Volume auf einer neuen Maschine vorher von
+Hand angelegt werden muss. Fuer den Umzug in Etappe 8 ist das unguenstig und
+wird dort zusammen mit dem Backup-Verfahren aus Etappe 7 neu bewertet.
+
+---
+
+## E5 — Passwoerter in einer .env statt in der Compose-Datei
+
+**Etappe:** 4 (Etappe 6 vorgezogen) · **Status:** entschieden
+
+### Kontext
+
+Die `docker-compose.yml` sollte ins oeffentliche Repository. Sie enthielt das
+Datenbank-Passwort im Klartext.
+
+Aus Etappe 3 war bereits bekannt: einmal committet, steht ein Wert dauerhaft in
+der Historie. Loeschen genuegt nicht, die Historie muss umgeschrieben werden.
+Daher wurde die Aenderung vor dem ersten Commit der Datei vorgenommen.
+
+### Entscheidung
+
+| Datei | Inhalt | Im Repo? |
+|---|---|---|
+| `.env` | echte Werte dieser Maschine | nein (`.gitignore`) |
+| `.env.example` | Vorlage mit Platzhaltern | ja |
+| `docker-compose.yml` | nur `${DB_PASSWORD}` | ja |
+
+Compose liest `.env` im Projektverzeichnis von selbst ein.
+
+Die Schreibweise `${DB_PASSWORD:?...}` bricht mit einer verstaendlichen Meldung
+ab, wenn die Variable fehlt — statt mit einem Folgefehler aus der Datenbank.
+
+### Konsequenz
+
+Wer das Repository klont, sieht an `.env.example`, welche Werte er braucht,
+bekommt aber keine fremden Zugangsdaten.
