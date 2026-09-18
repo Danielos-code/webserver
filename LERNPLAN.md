@@ -85,6 +85,34 @@ DNS? Wie kommt der Browser in dieses Netz?
 **Beantwortet:** Was ist Nginx genau und wozu ein Webserver vor einer Anwendung,
 die selbst einen mitbringt?
 
+### Etappe 5a — HTTPS
+
+*Nachträglich ergänzt, auf eigenen Wunsch.*
+
+**Bauen:** Ein selbst ausgestelltes Zertifikat erzeugen, Nginx auf Port 443
+umstellen, Anfragen auf Port 80 dorthin umleiten.
+**Bruchtest:** Die Warnung des Browsers — und die Frage, warum sie erscheint,
+obwohl die Verbindung tatsächlich verschlüsselt ist.
+**Beantwortet:** Was leistet ein Zertifikat eigentlich? Wer ist eine
+Zertifizierungsstelle und warum vertraut mein Browser ihr? Warum genügt
+Verschlüsselung allein nicht? Wieso bleibt die Strecke zwischen Nginx und
+Wiki.js unverschlüsselt, und ist das schlimm?
+**Wichtig:** Der private Schlüssel darf niemals ins Repository.
+
+### Etappe 5b — Caching
+
+*Nachträglich ergänzt, auf eigenen Wunsch.*
+
+**Bauen:** Einen Zwischenspeicher in Nginx einrichten — zunächst nur für
+statische Dateien, die Wiki.js ausliefert.
+**Bruchtest:** Denselben Zwischenspeicher versehentlich auf angemeldete
+Seitenaufrufe anwenden und sehen, was passiert.
+**Beantwortet:** Was darf zwischengespeichert werden und was auf keinen Fall?
+Woran erkenne ich, ob eine Antwort aus dem Zwischenspeicher kam? Wie messe ich,
+ob es überhaupt etwas gebracht hat?
+**Erkenntnis:** Caching ist kein Schalter, den man umlegt, sondern eine
+Entscheidung pro Inhalt.
+
 ### Etappe 6 — Geheimnisse
 **Bauen:** Passwörter nach `.env`, `.gitignore`, `.env.example`.
 **Bruchtest:** Ein Passwort committen, löschen und in der Git-Historie
