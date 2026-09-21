@@ -136,3 +136,74 @@ Dasselbe Muster ist in dieser Etappe zweimal aufgetreten — beim Proxy (dessen
 localhost der Proxyserver ist) und beim Container (dessen localhost der
 Container ist). Bei jedem Verbindungsproblem lohnt daher die Frage: Aus wessen
 Sicht ist dieser Name oder diese Adresse gemeint?
+
+---
+
+## #3 — Backup-Skript verwirft eine intakte Sicherung als "kein Dump"
+
+**Etappe:** 7 · **System:** Ubuntu 24.04, bash mit `set -euo pipefail`
+
+### Symptom
+
+Das frisch geschriebene Backup-Skript meldete bei jedem Lauf:
+
+```
+FEHLER: Inhalt sieht nicht nach einem Dump aus, wird geloescht.
+```
+
+Der erzeugte Dump war dabei nachweislich in Ordnung — von Hand erzeugt und
+angesehen, die zweite Zeile lautete `-- PostgreSQL database dump`.
+
+### Diagnose
+
+Die fragliche Pruefzeile lautete:
+
+```bash
+if ! zcat "$ZIEL" | head -5 | grep -q "PostgreSQL database dump"; then
+```
+
+Exit-Status derselben Pipe, einmal mit und einmal ohne `pipefail`:
+
+```
+mit  pipefail:  141
+ohne pipefail:    0
+```
+
+141 = 128 + 13, also Signal 13: `SIGPIPE`.
+
+### Ursache
+
+`head -5` hat nach fuenf Zeilen genug und schliesst die Leitung. `zcat`
+schreibt weiter, findet die Leitung geschlossen vor und wird mit `SIGPIPE`
+beendet — Exit-Status 141. Das ist normales, unauffaelliges Verhalten.
+
+`set -o pipefail` wertet jedoch jede Pipe als gescheitert, sobald *irgendein*
+Glied ungleich 0 endet. Die Pruefung schlug daher immer fehl, und das Skript
+loeschte pflichtbewusst eine einwandfreie Sicherung.
+
+Das Skript hat sich korrekt verhalten: Im Zweifel lieber keine Sicherung als
+eine vermeintlich gute.
+
+### Lösung
+
+Ein Werkzeug verwenden, das die Eingabe vollstaendig liest und die Leitung
+nicht vorzeitig schliesst:
+
+```bash
+if ! zcat "$ZIEL" | grep -c "PostgreSQL database dump" >/dev/null; then
+```
+
+`grep -c` zaehlt Treffer und liest dafuer bis zum Ende. Kein SIGPIPE.
+(`grep -q` waere dasselbe Problem: es beendet sich beim ersten Treffer.)
+
+### Lehre daraus
+
+`set -o pipefail` ist richtig und sollte in jedem Skript stehen — aber es
+aendert die Bedeutung von Pipes, in denen ein Glied absichtlich frueh
+aufhoert zu lesen (`head`, `grep -q`, `tail -n`). Exit-Status 141 in einer
+Pipe ist fast immer SIGPIPE und kein echter Fehler.
+
+Allgemeiner: Eine Schutzmassnahme kann selbst zur Fehlerquelle werden. Wenn
+eine Pruefung fehlschlaegt, ist die erste Frage nicht nur "ist der Inhalt
+kaputt?", sondern auch "misst die Pruefung ueberhaupt das, was sie messen
+soll?".

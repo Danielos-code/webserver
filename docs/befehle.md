@@ -156,6 +156,19 @@ proxy_pass http://wiki:3000;
 Gib die Anfrage weiter an den Container namens `wiki`, Port 3000. Der Name
 funktioniert, weil beide im selben Compose-Netzwerk liegen.
 
+## HTTP-Statuscodes beim Debuggen
+
+| Code | Wer antwortet | Bedeutung |
+|---|---|---|
+| **502** Bad Gateway | der Proxy | Hintermann nicht erreichbar oder antwortet Unsinn |
+| **504** Gateway Timeout | der Proxy | Hintermann da, aber zu langsam |
+| **413** Payload Too Large | der Proxy | Upload groesser als `client_max_body_size` |
+| **404** Not Found | die Anwendung | laeuft, aber diese Seite gibt es nicht |
+| **500** Internal Server Error | die Anwendung | laeuft, ist aber gestolpert |
+
+Faustregel: **5xx vom Proxy heisst Infrastrukturproblem, 4xx und 500 heissen
+Anwendungsproblem.** Das grenzt die Suche sofort ein.
+
 ## Netzwerke
 
 | Befehl | Zweck |
@@ -225,6 +238,87 @@ SELECT * FROM notizen;
 ```
 
 Das Semikolon beendet die Anweisung — ohne es wird nicht ausgeführt.
+
+## Backup und Restore
+
+### Skripte dieses Projekts
+
+| Befehl | Zweck |
+|---|---|
+| `./scripts/backup.sh` | Dump erzeugen, pruefen, alte Sicherungen aufraeumen |
+| `./scripts/restore.sh` | Vorhandene Sicherungen auflisten |
+| `./scripts/restore.sh <datei>` | Sicherung zurueckspielen (fragt nach) |
+
+### Von Hand
+
+| Befehl | Zweck |
+|---|---|
+| `docker compose exec -T db pg_dump -U postgres wiki > datei.sql` | Dump erzeugen |
+| `docker compose exec -T db psql -U postgres wiki < datei.sql` | Dump einspielen |
+| `docker compose exec -T db psql -U postgres -c "DROP DATABASE wiki;"` | Datenbank loeschen |
+| `docker compose exec -T db psql -U postgres -c "CREATE DATABASE wiki;"` | Datenbank anlegen |
+
+Das `-T` ist nicht optional: ohne haengt Docker ein Terminal an, das
+Zeilenenden veraendert. Die Datei sieht dann richtig aus, laesst sich aber
+nicht sauber einspielen.
+
+Vor `DROP DATABASE` muss `wiki` gestoppt werden — PostgreSQL loescht keine
+Datenbank, mit der noch jemand verbunden ist:
+
+```bash
+docker compose stop wiki
+```
+
+Ein Dump ist **kein Abbild der Dateien**, sondern eine Bauanleitung aus
+SQL-Anweisungen. Das Volume-Verzeichnis zu kopieren ist **kein** taugliches
+Backup, solange die Datenbank laeuft.
+
+## systemd
+
+| Befehl | Zweck |
+|---|---|
+| `systemctl is-active <dienst>` | Laeuft der Dienst? |
+| `systemctl status <dienst>` | Zustand und letzte Logzeilen |
+| `sudo systemctl daemon-reload` | Unit-Dateien neu einlesen (nach jeder Aenderung) |
+| `sudo systemctl enable --now <timer>` | Beim Systemstart aktivieren und sofort starten |
+| `sudo systemctl start <dienst>` | Von Hand ausloesen |
+| `systemctl list-timers <timer>` | Wann laeuft der Timer das naechste Mal? |
+| `journalctl -u <dienst> -n 20 --no-pager` | Logbuch eines Dienstes |
+| `journalctl -u <dienst> -f` | Laufend mitlesen |
+
+systemd ist das Programm, das beim Hochfahren alles andere startet — auch den
+Docker-Daemon. `systemctl` ist der Befehl, um mit ihm zu sprechen.
+
+Die Aufteilung bei geplanten Aufgaben:
+
+| Datei | Bedeutung |
+|---|---|
+| `<name>.service` | **was** getan wird |
+| `<name>.timer` | **wann** es getan wird |
+
+`Persistent=true` im Timer holt Laeufe nach, die ausgefallen sind, weil der
+Rechner zu dem Zeitpunkt aus war. Auf einem Rechner, der nicht durchlaeuft,
+ist das der entscheidende Unterschied zu cron.
+
+## Shell-Skripte
+
+| Zeile | Zweck |
+|---|---|
+| `set -euo pipefail` | Bei Fehlern abbrechen statt weiterlaufen |
+| `set -e` | Abbruch bei jedem fehlgeschlagenen Befehl |
+| `set -u` | Nicht gesetzte Variable ist ein Fehler |
+| `set -o pipefail` | Ein Fehler mitten in einer Pipe faellt nicht unter den Tisch |
+
+Eigenen Projektordner im Skript ermitteln, damit es von ueberall aufrufbar ist:
+
+```bash
+PROJEKT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+```
+
+**Achtung bei `pipefail`:** Befehle, die absichtlich frueh aufhoeren zu lesen
+(`head`, `grep -q`, `tail`), loesen bei ihrem Vorgaenger `SIGPIPE` aus —
+Exit-Status 141. Mit `pipefail` gilt die ganze Pipe dann als gescheitert,
+obwohl nichts kaputt ist. Siehe Troubleshooting #3.
 
 ## Netzwerkdiagnose (hinter einem Proxy)
 

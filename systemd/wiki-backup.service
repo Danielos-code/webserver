@@ -1,0 +1,19 @@
+# Sichert die Wiki-Datenbank. Wird vom Timer aufgerufen, nicht direkt.
+#
+# Installation (Pfade ggf. anpassen):
+#   sudo cp systemd/wiki-backup.* /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now wiki-backup.timer
+
+[Unit]
+Description=Backup der Wiki-Datenbank
+# Ohne laufenden Docker-Daemon ist das Backup sinnlos.
+After=docker.service
+Requires=docker.service
+
+[Service]
+# oneshot = laeuft, erledigt seine Arbeit, endet. Kein Dauerdienst.
+Type=oneshot
+User=admini
+WorkingDirectory=/home/admini/Projekte/webserver
+ExecStart=/home/admini/Projekte/webserver/scripts/backup.sh

@@ -267,3 +267,86 @@ docker compose exec nginx nginx -s reload
 
 `reload` ist gegenueber `restart` vorzuziehen: laufende Anfragen werden noch
 fertig bedient.
+
+---
+
+## E7 — Logischer Dump statt Dateikopie, taeglich per systemd-Timer
+
+**Etappe:** 7 · **Status:** entschieden
+
+### Kontext
+
+Offen seit Etappe 2: Genuegt es, das Volume-Verzeichnis zu kopieren?
+
+Nein. PostgreSQL haelt Aenderungen im Arbeitsspeicher, schreibt in Etappen und
+fuehrt ein Protokoll. Eine Dateikopie im laufenden Betrieb erwischt die eine
+Datei vor und die andere nach einer Aenderung. Das Ergebnis ist in sich
+widerspruechlich — und faellt typischerweise erst beim Zurueckspielen auf.
+
+### Entscheidung
+
+`pg_dump` erzeugt einen **logischen Dump**: reiner SQL-Text, der beschreibt,
+wie die Datenbank wiederherzustellen ist. PostgreSQL sorgt dabei selbst fuer
+einen in sich stimmigen Stand.
+
+Nebeneffekt: Ein Dump laesst sich auf einer anderen PostgreSQL-Version und auf
+einem anderen Betriebssystem einspielen. Eine Dateikopie waere an Version und
+System gebunden — relevant fuer den Umzug in Etappe 8.
+
+### Intervall und Aufbewahrung
+
+Zwei getrennte Regler, die oft verwechselt werden:
+
+| | Frage | Wert |
+|---|---|---|
+| Intervall | Wie viel Arbeit geht im Notfall verloren? | taeglich |
+| Aufbewahrung | Wie weit zurueck komme ich? | 14 Tage |
+
+Das ermittelte RPO (maximal hinnehmbarer Datenverlust) liegt bei einer Woche.
+Gesichert wird trotzdem taeglich: Ein Dump ist 16 KB gross und in unter einer
+Sekunde erzeugt. **Das RPO ist die Anforderung, nicht das Ziel** — wenn
+haeufigeres Sichern nichts kostet, sichert man haeufiger.
+
+14 Tage Aufbewahrung decken den zweiten Zweck ab: nicht nur Plattenschaden,
+sondern auch "ich habe vor zehn Tagen versehentlich etwas geloescht".
+
+### Automatisierung: systemd-Timer statt cron
+
+| | cron | systemd-Timer |
+|---|---|---|
+| Aufwand | eine Zeile | zwei Unit-Dateien |
+| Rechner war zur Startzeit aus | Lauf faellt aus | wird nachgeholt (`Persistent=true`) |
+| Protokoll | keines | `journalctl -u wiki-backup` |
+
+`Persistent=true` gab den Ausschlag: Die VM laeuft nicht rund um die Uhr. Ohne
+Nachholen waere praktisch jedes naechtliche Backup ausgefallen.
+
+Aufteilung nach systemd-Logik: `.service` beschreibt **was**, `.timer`
+beschreibt **wann**.
+
+### Pruefungen im Skript
+
+Nach dem Dump wird geprueft: Datei nicht leer, Archiv nicht beschaedigt, Inhalt
+beginnt wie ein Dump. Schlaegt eine Pruefung fehl, wird die Datei geloescht und
+das Skript endet mit Fehler.
+
+Begruendung: **Eine Datei, die es gibt, ist noch kein Backup.** Ein stiller
+Fehlschlag, der eine leere Datei hinterlaesst, ist schlimmer als ein lauter.
+
+### Restore
+
+`scripts/restore.sh` mit drei Sicherungen: ohne Argument wird nur aufgelistet,
+es fragt nach ausgeschriebenem `ja`, und es sichert vor dem Ueberschreiben den
+aktuellen Stand.
+
+Praktisch erprobt: Datenbank mit `DROP DATABASE` geloescht und aus dem Dump
+wiederhergestellt. Artikel nach dem Backup-Zeitpunkt waren erwartungsgemaess
+verloren — ein Backup ist ein Zeitpunkt, kein Zustand.
+
+### Offen
+
+Die Sicherungen liegen auf derselben virtuellen Festplatte wie die Daten. Das
+schuetzt gegen versehentliches Loeschen, nicht gegen Plattenschaden, kaputte VM
+oder Diebstahl. Die uebliche Regel lautet **3-2-1**: drei Kopien, zwei Medien,
+eine davon an einem anderen Ort. Wird in Etappe 8 aufgegriffen, wenn ohnehin
+ein zweiter Rechner ins Spiel kommt.

@@ -1,0 +1,20 @@
+# Loest wiki-backup.service taeglich aus.
+
+[Unit]
+Description=Taeglich die Wiki-Datenbank sichern
+
+[Timer]
+# Taeglich um Mitternacht.
+OnCalendar=daily
+
+# Entscheidend fuer eine VM, die nicht durchlaeuft: war der Rechner zum
+# Zeitpunkt aus, wird der Lauf beim naechsten Start nachgeholt. Ohne diese
+# Zeile faellt jedes Backup aus, das in eine Ausschaltzeit faellt.
+Persistent=true
+
+# Streut den Start um bis zu 15 Minuten, damit nicht alle Timer gleichzeitig
+# losrennen.
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target
