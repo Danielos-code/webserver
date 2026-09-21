@@ -350,3 +350,77 @@ schuetzt gegen versehentliches Loeschen, nicht gegen Plattenschaden, kaputte VM
 oder Diebstahl. Die uebliche Regel lautet **3-2-1**: drei Kopien, zwei Medien,
 eine davon an einem anderen Ort. Wird in Etappe 8 aufgegriffen, wenn ohnehin
 ein zweiter Rechner ins Spiel kommt.
+
+---
+
+## E8 — HTTPS mit selbst ausgestelltem Zertifikat
+
+**Etappe:** 5a · **Status:** entschieden, mit bekannter Einschraenkung
+
+### Kontext
+
+HTTPS leistet zwei Dinge, die haeufig verwechselt werden:
+
+1. **Verschluesselung** — niemand auf der Strecke kann mitlesen
+2. **Identitaet** — der Server weist nach, dass er der ist, der er zu sein
+   vorgibt
+
+Punkt 2 setzt voraus, dass eine Stelle, der der Browser bereits vertraut, das
+Zertifikat unterschrieben hat.
+
+### Betrachtete Alternativen
+
+| Option | Bewertung |
+|---|---|
+| Bei HTTP bleiben | Kein Lerninhalt, und die vorhandene `X-Forwarded-Proto`-Zeile bliebe wirkungslos |
+| Let's Encrypt | Setzt eine oeffentlich erreichbare Domain voraus. Fuer `localhost` prinzipbedingt nicht moeglich. |
+| mkcert (lokale Zertifizierungsstelle) | Keine Browserwarnung, aber verdeckt genau den Unterschied, um den es hier geht |
+| **Selbst ausgestelltes Zertifikat** | Verschluesselung funktioniert vollstaendig, Vertrauen fehlt — und macht damit den Unterschied sichtbar |
+
+### Entscheidung
+
+Selbst ausgestelltes Zertifikat, erzeugt von
+`scripts/zertifikat-erstellen.sh`. Die Browserwarnung wird bewusst in Kauf
+genommen.
+
+Nachgemessen:
+
+```
+curl -k https://localhost   ->  HTTP 200, HTTP/2      (verschluesselt)
+curl    https://localhost   ->  verweigert            (Ausweis nicht pruefbar)
+
+subject = CN = localhost
+issuer  = CN = localhost     <- Aussteller und Inhaber identisch
+```
+
+### Details
+
+**`subjectAltName` statt nur `CN`.** Moderne Browser ignorieren den Common Name
+und werten ausschliesslich die Subject Alternative Names aus. Ohne diesen
+Eintrag waere das Zertifikat auch nach dem Akzeptieren unbrauchbar.
+
+**`-nodes`** laesst den privaten Schluessel unverschluesselt. Andernfalls
+muesste bei jedem nginx-Start jemand ein Passwort eintippen — in einem
+Container nicht praktikabel.
+
+**Port 80 bleibt offen**, liefert aber keine Inhalte mehr, sondern leitet mit
+**302** auf HTTPS um. Bewusst 302 statt 301: eine dauerhafte Umleitung merken
+sich Browser hartnaeckig und ueberdauert Korrekturen. Auf einem produktiven
+Server waere 301 richtig.
+
+**Nur TLS 1.2 und 1.3** zugelassen; aeltere Versionen gelten als unsicher.
+
+**Der private Schluessel liegt mit Rechten 600 vor** und ist zusammen mit dem
+Zertifikat ueber `.gitignore` ausgeschlossen. Auf einer neuen Maschine wird das
+Skript erneut aufgerufen statt die Dateien zu kopieren.
+
+**Zwischen nginx und Wiki.js bleibt die Verbindung unverschluesselt.** Das ist
+vertretbar, weil diese Strecke das Docker-Netzwerk nicht verlaesst. Wiki.js
+erfaehrt ueber `X-Forwarded-Proto` trotzdem, dass der Besucher HTTPS benutzt,
+und baut seine Links entsprechend.
+
+### Folge fuer die Inbetriebnahme
+
+Vor dem ersten `docker compose up` muss das Zertifikat erzeugt werden. Fehlt
+das Verzeichnis, legt Docker es beim Bind Mount stillschweigend leer an, und
+nginx startet in einer Schleife neu. Dokumentiert in der README.

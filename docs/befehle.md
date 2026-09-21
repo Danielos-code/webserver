@@ -239,6 +239,24 @@ SELECT * FROM notizen;
 
 Das Semikolon beendet die Anweisung — ohne es wird nicht ausgeführt.
 
+## TLS und Zertifikate
+
+| Befehl | Zweck |
+|---|---|
+| `./scripts/zertifikat-erstellen.sh` | Selbst ausgestelltes Zertifikat erzeugen |
+| `openssl x509 -in datei.crt -noout -subject -issuer -dates` | Zertifikat ansehen |
+| `openssl x509 -in datei.crt -noout -ext subjectAltName` | Fuer welche Namen gilt es? |
+| `echo \| openssl s_client -connect localhost:443 -servername localhost` | Was liefert der Server aus? |
+| `curl -k https://localhost` | Verbinden **ohne** den Ausweis zu pruefen |
+| `curl https://localhost` | Verbinden **mit** Pruefung |
+
+Der Vergleich der letzten beiden Zeilen trennt die zwei Aufgaben von HTTPS:
+Mit `-k` gelingt die Verbindung, ohne `-k` nicht. Verschluesselt ist sie in
+beiden Faellen gleich stark — nur der Ausweis ist nicht nachpruefbar.
+
+Ein Zertifikat ist **selbst ausgestellt**, wenn `subject` und `issuer`
+identisch sind.
+
 ## Backup und Restore
 
 ### Skripte dieses Projekts
