@@ -424,3 +424,89 @@ und baut seine Links entsprechend.
 Vor dem ersten `docker compose up` muss das Zertifikat erzeugt werden. Fehlt
 das Verzeichnis, legt Docker es beim Bind Mount stillschweigend leer an, und
 nginx startet in einer Schleife neu. Dokumentiert in der README.
+
+---
+
+## E9 — Zwischenspeicher nur fuer statische Dateien
+
+**Etappe:** 5b · **Status:** entschieden
+
+### Kontext
+
+Nginx kann Antworten zwischenspeichern und sie beim naechsten Mal selbst
+ausliefern, ohne das Wiki zu fragen.
+
+Fuer die Wiki-Seiten selbst ist das jedoch gefaehrlich: Ein Cache kennt nur die
+angefragte Adresse, nicht den Betrachter. Eine fuer einen angemeldeten Benutzer
+erzeugte Seite wuerde beim naechsten Aufruf an einen beliebigen anderen
+Besucher ausgeliefert — samt Benutzername und Bearbeiten-Funktionen.
+
+### Vorgehen: erst messen
+
+Die Antwortkopfzeilen zeigen, was Wiki.js selbst erlaubt:
+
+| Adresse | Kopfzeile |
+|---|---|
+| `/_assets/js/runtime.js` | `cache-control: public, max-age=604800` |
+| `/` (eine Seite) | kein `cache-control` |
+
+`public` bedeutet ausdruecklich: darf auch von Zwischenstationen gespeichert
+werden. Bei den Seiten fehlt diese Erlaubnis. Die Anwendung beantwortet die
+Frage also selbst — geraten werden musste nichts.
+
+### Entscheidung
+
+Zwischengespeichert wird ausschliesslich `location /_assets/`
+(CSS, JavaScript, Favicons), 7 Tage, maximal 200 MB.
+
+`location /` bleibt ohne Cache.
+
+### Details
+
+| Einstellung | Zweck |
+|---|---|
+| `proxy_cache_key "$scheme$request_method$host$request_uri"` | Vollstaendige Adresse als Schluessel, sonst ueberschreiben sich Eintraege |
+| `proxy_cache_valid 200 7d` | Nur erfolgreiche Antworten, 7 Tage |
+| `proxy_cache_lock on` | Bei gleichzeitigen Anfragen geht nur eine ans Wiki |
+| `proxy_cache_use_stale` | Ist das Wiki nicht erreichbar, lieber veraltet als gar nichts |
+| `add_header X-Cache-Status $upstream_cache_status` | Macht HIT/MISS von aussen sichtbar |
+
+`proxy_cache_path` steht ausserhalb der server-Bloecke, weil es den Speicher
+einmal anlegt; benutzt wird er pro `location`.
+
+### Ergebnis der Messung
+
+20 Anfragen derselben Datei:
+
+| | Gesamt | pro Anfrage |
+|---|---|---|
+| aus dem Cache | 0,257 s | ~13 ms |
+| am Cache vorbei | 0,408 s | ~20 ms |
+
+Rund 37 Prozent schneller — real, aber bescheiden. Gemessen wurde auf
+`localhost` ohne Netzwerkstrecke und mit einem einzigen Benutzer. Eingespart
+wird nur die Arbeit von Wiki.js.
+
+Spuerbar wird ein Cache erst bei vielen gleichzeitigen Besuchern, bei einer
+rechenintensiven Anwendung, oder waehrend eines Neustarts der Anwendung
+(dank `proxy_cache_use_stale`).
+
+Hinzu kommt: Der Browser hat einen eigenen Cache und beachtet
+`max-age=604800`. Der Nginx-Cache hilft daher vor allem beim **ersten** Besuch
+eines Besuchers, nicht bei wiederholten Aufrufen desselben.
+
+### Nebenbefund
+
+Nach dem Test lagen 48 MB in 22 Eintraegen — die Testanfragen mit
+Zufallsparameter (`?x=1234`) haben zwanzig Kopien derselben Datei erzeugt. Jede
+abweichende Adresse ist ein eigener Eintrag. Ein schlecht gewaehlter
+Cache-Schluessel laesst den Speicher schnell volllaufen.
+
+### Lehre
+
+Caching ist kein Schalter, den man umlegt, sondern eine Entscheidung pro
+Inhalt. Zwischengespeichert werden darf nur, was **fuer alle gleich** ist und
+sich **selten aendert**.
+
+Und: erst messen, dann optimieren. "Cache macht schneller" ist keine brauchbare
+Aussage — "37 Prozent, aus diesem Grund, unter diesen Bedingungen" schon.

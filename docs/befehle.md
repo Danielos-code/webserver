@@ -169,6 +169,38 @@ funktioniert, weil beide im selben Compose-Netzwerk liegen.
 Faustregel: **5xx vom Proxy heisst Infrastrukturproblem, 4xx und 500 heissen
 Anwendungsproblem.** Das grenzt die Suche sofort ein.
 
+## Caching in Nginx
+
+| Befehl | Zweck |
+|---|---|
+| `curl -sk -I https://localhost/_assets/js/app.js \| grep -i x-cache` | Kam die Antwort aus dem Speicher? |
+| `docker compose exec nginx du -sh /var/cache/nginx/wiki` | Wie gross ist der Speicher? |
+| `docker compose exec nginx find /var/cache/nginx/wiki -type f \| wc -l` | Wie viele Eintraege? |
+| `docker compose exec nginx rm -rf /var/cache/nginx/wiki/*` | Speicher leeren |
+
+Werte von `X-Cache-Status`:
+
+| Wert | Bedeutung |
+|---|---|
+| `MISS` | war nicht im Speicher, wurde beim Hintermann geholt |
+| `HIT` | kam aus dem Speicher |
+| `EXPIRED` | war da, aber zu alt — neu geholt |
+| `BYPASS` | absichtlich uebergangen |
+| `STALE` | veralteter Eintrag, weil der Hintermann nicht erreichbar war |
+
+Was die Anwendung selbst erlaubt, steht in ihren Antwortkopfzeilen:
+
+```bash
+curl -sk -I https://localhost/_assets/js/app.js | grep -i cache-control
+# cache-control: public, max-age=604800   -> darf 7 Tage gespeichert werden
+```
+
+Fehlt `cache-control`, ist das eine Ansage: nicht zwischenspeichern.
+
+**Regel:** Nur zwischenspeichern, was fuer alle Besucher gleich ist und sich
+selten aendert. Seiten, die fuer angemeldete Benutzer anders aussehen, gehoeren
+nie in einen Proxy-Cache — er kennt nur die Adresse, nicht den Betrachter.
+
 ## Netzwerke
 
 | Befehl | Zweck |
