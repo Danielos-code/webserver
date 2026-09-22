@@ -1,0 +1,26 @@
+# Zeilenenden festlegen, damit das Repository auf Linux und Windows gleich
+# funktioniert.
+#
+# Ohne diese Datei checkt Git unter Windows Textdateien mit CRLF aus. Ein
+# Shell-Skript mit CRLF scheitert unter Linux mit
+#   bad interpreter: /bin/bash^M
+# und eine nginx-Konfiguration kann ebenfalls Probleme machen.
+
+# Standard: Git entscheidet selbst, was Text ist, und speichert intern LF.
+* text=auto eol=lf
+
+# Diese Dateien MUESSEN LF haben, auch unter Windows — sie laufen in
+# Linux-Containern oder in WSL2.
+*.sh       text eol=lf
+*.conf     text eol=lf
+*.yml      text eol=lf
+*.yaml     text eol=lf
+.env*      text eol=lf
+Dockerfile text eol=lf
+
+# Binaerdateien nicht anfassen.
+*.png binary
+*.jpg binary
+*.gz  binary
+*.crt binary
+*.key binary

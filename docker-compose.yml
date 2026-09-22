@@ -36,5 +36,11 @@ services:
     restart: unless-stopped
 
 volumes:
+  # Von Compose verwaltet. Bewusst KEIN "external: true" mehr: dann muesste
+  # das Volume auf jedem neuen Rechner erst von Hand angelegt werden. Compose
+  # erzeugt es beim ersten Start selbst, unter dem Namen
+  # <projektname>_wiki-db-data.
+  #
+  # Der Preis dafuer: "docker compose down -v" loescht es. Der Schutz dagegen
+  # ist das taegliche Backup aus Etappe 7, nicht eine Zeile in dieser Datei.
   wiki-db-data:
-    external: true

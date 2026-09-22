@@ -103,16 +103,7 @@ ebenfalls nicht im Repository.
 > legt Docker es beim Start leer an, und nginx bricht mit
 > `cannot load certificate` ab und startet in einer Schleife neu.
 
-### 4. Volume anlegen
-
-Das Datenbank-Volume ist als `external` deklariert und wird nicht automatisch
-erzeugt:
-
-```bash
-docker volume create wiki-db-data
-```
-
-### 5. Starten
+### 4. Starten
 
 ```bash
 docker compose up -d
@@ -125,7 +116,7 @@ eingerichtet hat. Der Fortschritt lässt sich mitlesen:
 docker compose logs -f wiki
 ```
 
-### 6. Wiki einrichten
+### 5. Wiki einrichten
 
 Im Browser öffnen:
 
@@ -141,7 +132,7 @@ fortfahren* geht es weiter.
 Anschließend führt Wiki.js durch die Ersteinrichtung: Administrator-Konto
 anlegen, fertig.
 
-### 7. Automatische Sicherung einrichten (optional, empfohlen)
+### 6. Automatische Sicherung einrichten (optional, empfohlen)
 
 ```bash
 sudo cp systemd/wiki-backup.service systemd/wiki-backup.timer /etc/systemd/system/
@@ -239,8 +230,7 @@ einen echten Schutz gehört mindestens eine Kopie an einen anderen Ort.
 | `nginx: cannot load certificate` | Zertifikat fehlt | `./scripts/zertifikat-erstellen.sh` |
 | `DB_PASSWORD fehlt` | keine `.env` | `cp .env.example .env` und ausfüllen |
 | `502 Bad Gateway` | Wiki.js läuft nicht | `docker compose logs wiki` |
-| `external volume … not found` | Volume fehlt | `docker volume create wiki-db-data` |
-| Browser warnt vor dem Zertifikat | selbst ausgestellt | erwartetes Verhalten, siehe Schritt 6 |
+| Browser warnt vor dem Zertifikat | selbst ausgestellt | erwartetes Verhalten, siehe Schritt 5 |
 
 Weitere, ausführlich dokumentierte Fälle in
 [`docs/troubleshooting.md`](docs/troubleshooting.md).
