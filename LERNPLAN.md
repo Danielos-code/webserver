@@ -145,8 +145,14 @@ Troubleshooting-Log aus allen Bruchtests, aufgeräumte Historie.
 **Beantwortet:** Woran erkennt ein Fremder, ob hier gedacht wurde?
 
 ### Kür
-HTTPS mit eigener Domain · CI/CD mit GitHub Actions · Monitoring · Deployment
-nach Azure.
+
+**Eigener Server — das eigentliche Ziel.** Ein kleiner VPS, von überall
+erreichbar, mit einem echten Zertifikat von Let's Encrypt. Damit entfällt die
+Frage, welcher der beiden Rechner den „richtigen" Inhaltsbestand hat: es gibt
+nur noch einen. Siehe Entscheidung E10.
+
+Dazu passend: eigene Domain · CI/CD mit GitHub Actions · Monitoring ·
+Deployment nach Azure.
 
 ---
 

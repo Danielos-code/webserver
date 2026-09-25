@@ -510,3 +510,81 @@ sich **selten aendert**.
 
 Und: erst messen, dann optimieren. "Cache macht schneller" ist keine brauchbare
 Aussage — "37 Prozent, aus diesem Grund, unter diesen Bedingungen" schon.
+
+---
+
+## E10 — Zwei getrennte Installationen, Inhalte wandern per Dump
+
+**Etappe:** 8 · **Status:** entschieden, mit klarem Zielbild
+
+### Kontext
+
+Der Stack laeuft jetzt auf zwei Rechnern: einer Ubuntu-VM und einem
+Windows-Laptop mit WSL2. Beide haben eine eigene Datenbank und damit einen
+eigenen Inhaltsbestand.
+
+### Betrachtete Alternativen
+
+| Option | Bewertung |
+|---|---|
+| Eine Installation produktiv, die andere nur zum Testen | Einfach, aber am zweiten Rechner laesst sich nichts nachschlagen |
+| **Inhalte per Dump umziehen** | Werkzeuge aus Etappe 7 sind vorhanden, ein Dump ist 16 KB. Manuell, aber verlaesslich. |
+| Eine Maschine als Server, die andere greift zu | Setzt voraus, dass die Server-Maschine laeuft und beide im selben Netz sind. Bei Arbeitsrechner und Laptop zu Hause nicht gegeben. |
+| Eigener Server (VPS) | Die eigentliche Loesung, aber ein eigenes Vorhaben |
+
+### Entscheidung
+
+Fuer jetzt: zwei getrennte Installationen, Inhalte wandern bei Bedarf als
+Dump. Der Weg ist in der README beschrieben.
+
+Als Ziel: ein eigener kleiner Server, von ueberall erreichbar, mit einem
+Zertifikat von Let's Encrypt. Damit entfaellt die Frage vollstaendig. In den
+Lernplan als Kuer aufgenommen.
+
+### Nebeneffekt
+
+Ein Dump, der auf den zweiten Rechner kopiert wird, liegt auf einer anderen
+Festplatte. Damit ist die in E7 als offen vermerkte Luecke zumindest teilweise
+geschlossen — die "2" der 3-2-1-Regel (zwei Medien) ist erfuellt, ein wirklich
+anderer Ort fehlt weiterhin.
+
+---
+
+## E11 — Portabilitaet: was der zweite Rechner aufgedeckt hat
+
+**Etappe:** 8 · **Status:** behoben
+
+### Kontext
+
+Ziel der Etappe war nicht, das Wiki ein zweites Mal zu betreiben, sondern zu
+pruefen, ob sich das Projekt aus dem Repository **reproduzieren** laesst.
+
+### Vorher abgeraeumt
+
+| Problem | Massnahme |
+|---|---|
+| Git checkt unter Windows mit CRLF aus; Shell-Skripte scheitern dann mit `bad interpreter: /bin/bash^M` | `.gitattributes` erzwingt LF fuer `*.sh`, `*.conf`, `*.yml` |
+| Volume war `external` und musste von Hand angelegt werden | Von Compose verwaltet; vorhandene Daten per Dump umgezogen |
+
+### Beim Test gefunden
+
+| Befund | Ursache | Massnahme |
+|---|---|---|
+| Wiki.js scheitert mit `3D000` | `CREATE DATABASE wiki` war in Etappe 3 von Hand ausgefuehrt und nirgends festgehalten | `POSTGRES_DB: wiki` in der Compose-Datei (Troubleshooting #4) |
+| `sudo apt update` in WSL erreicht keine Paketquellen | `sudo` raeumt die Umgebung aus; die vom Windows-Host geerbten Proxy-Variablen fehlen dadurch | Proxy in `/etc/apt/apt.conf.d/95proxies` eintragen, wie auf der VM |
+
+### Erkenntnis
+
+Beide Befunde haben dieselbe Form: ein Handgriff, der einmal beim Einrichten
+noetig war und nirgends festgehalten wurde. Auf der urspruenglichen Maschine
+faellt so etwas nie auf, weil das Ergebnis dort einfach weiterexistiert.
+
+Ein zweiter Rechner ist der einzige ehrliche Test darauf. Er hat kein
+Gedaechtnis und keine Nachsicht.
+
+### Wichtiger Hinweis fuer WSL2
+
+Das Repository gehoert in das **Linux-Dateisystem** von WSL2 (`~/Projekte/...`),
+nicht unter `/mnt/c/...`. Dateizugriffe ueber die Windows-Grenze sind langsam
+und machen bei Rechten Probleme — dieselbe Begruendung, aus der in E2 Named
+Volumes gegenueber Bind Mounts bevorzugt wurden.

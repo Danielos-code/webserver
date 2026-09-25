@@ -323,6 +323,53 @@ Ein Dump ist **kein Abbild der Dateien**, sondern eine Bauanleitung aus
 SQL-Anweisungen. Das Volume-Verzeichnis zu kopieren ist **kein** taugliches
 Backup, solange die Datenbank laeuft.
 
+## Windows mit WSL2
+
+| Befehl | Wo | Zweck |
+|---|---|---|
+| `wsl --install` | PowerShell (Admin) | WSL2 einrichten, danach Neustart |
+| `wsl --status` | PowerShell | Ist WSL2 aktiv? |
+| `wsl -l -v` | PowerShell | Welche Distributionen gibt es? |
+| `wsl` | PowerShell | In die Linux-Shell wechseln |
+
+Docker Desktop muss den `docker`-Befehl ausdruecklich in die Distribution
+hineinreichen: *Settings -> Resources -> WSL Integration* einschalten, dann
+**die WSL-Shell neu oeffnen** — eine laufende Shell hat ihren PATH beim Start
+bekommen.
+
+**Das Repository gehoert ins Linux-Dateisystem:**
+
+```bash
+cd ~/Projekte          # richtig
+cd /mnt/c/Users/...    # falsch: langsam, Rechteprobleme
+```
+
+### Bekannte Stolpersteine in WSL
+
+| Symptom | Ursache | Lösung |
+|---|---|---|
+| `bad interpreter: /bin/bash^M` | Datei hat CRLF statt LF | `.gitattributes` mit `*.sh text eol=lf` |
+| `sudo apt update`: `Network is unreachable` bei IPv6-Adressen | `sudo` raeumt die geerbten Proxy-Variablen weg | Proxy in `/etc/apt/apt.conf.d/95proxies` eintragen |
+| `docker` nicht gefunden | WSL-Integration aus | Docker Desktop -> Resources -> WSL Integration |
+
+Die Umgebung pruefen:
+
+```bash
+env | grep -i proxy          # was die Shell kennt
+sudo env | grep -i proxy     # was sudo davon durchlaesst (meist nichts)
+```
+
+## PostgreSQL-Fehlercodes
+
+| Code | Bedeutung |
+|---|---|
+| `3D000` | `invalid_catalog_name` — die Datenbank existiert nicht |
+| `28P01` | Passwort falsch |
+| `ECONNREFUSED` | kein PostgreSQL-Code: der Server ist gar nicht erreichbar |
+
+Der Code grenzt die Suche sofort ein, auch wenn die Meldung selbst nichts
+hergibt.
+
 ## systemd
 
 | Befehl | Zweck |

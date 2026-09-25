@@ -183,6 +183,33 @@ sichert zuvor den aktuellen Stand.
 **Hinweis:** Die Sicherungen liegen auf derselben Festplatte wie die Daten. Für
 einen echten Schutz gehört mindestens eine Kopie an einen anderen Ort.
 
+### Inhalte zwischen zwei Rechnern umziehen
+
+Jede Installation hat ihre eigene Datenbank. Wer auf beiden Rechnern denselben
+Inhalt haben will, zieht ihn per Dump um.
+
+**Auf dem Quellrechner:**
+
+```bash
+./scripts/backup.sh
+ls -1t backup/*.sql.gz | head -1        # zeigt die neueste Sicherung
+```
+
+Die Datei auf den Zielrechner bringen — USB-Stick, Netzlaufwerk, E-Mail. Sie
+ist rund 16 KB gross.
+
+**Auf dem Zielrechner:**
+
+```bash
+./scripts/restore.sh backup/wiki-….sql.gz
+```
+
+Das Skript fragt vor dem Ueberschreiben nach und sichert zuvor den dortigen
+Stand.
+
+> Der Dump enthaelt **alles**: Artikel, Benutzerkonten, Einstellungen. Nach dem
+> Einspielen gelten auf dem Zielrechner die Zugangsdaten des Quellrechners.
+
 ---
 
 ## Projektstruktur
