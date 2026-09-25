@@ -4,6 +4,13 @@ services:
     image: postgres:18
     environment:
       POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD fehlt - .env anlegen, siehe .env.example}
+      # Legt diese Datenbank beim ERSTEN Start automatisch an. Ohne diese
+      # Zeile existiert nur die Standarddatenbank "postgres", und Wiki.js
+      # scheitert mit dem PostgreSQL-Fehler 3D000 (invalid_catalog_name).
+      #
+      # Wirkt nur bei einem leeren Volume. Ist die Datenbank schon
+      # initialisiert, wird die Zeile ignoriert.
+      POSTGRES_DB: wiki
     volumes:
       - wiki-db-data:/var/lib/postgresql
     restart: unless-stopped

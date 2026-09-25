@@ -207,3 +207,88 @@ Allgemeiner: Eine Schutzmassnahme kann selbst zur Fehlerquelle werden. Wenn
 eine Pruefung fehlschlaegt, ist die erste Frage nicht nur "ist der Inhalt
 kaputt?", sondern auch "misst die Pruefung ueberhaupt das, was sie messen
 soll?".
+
+---
+
+## #4 — Wiki.js startet auf einer neuen Maschine nicht: `Database Connection Error: 3D000`
+
+**Etappe:** 8 · **System:** Windows 11 mit WSL2 und Docker Desktop
+
+### Symptom
+
+Auf dem zweiten Rechner lieferte der Browser `502 Bad Gateway`. Im Log:
+
+```
+[MASTER] info: Using database driver pg for postgres [ OK ]
+[MASTER] info: Connecting to database...
+[MASTER] error: Database Connection Error: 3D000 undefined:undefined
+[MASTER] warn: Will retry in 3 seconds... [Attempt 1 of 10]
+```
+
+Auf der urspruenglichen Maschine lief derselbe Stand einwandfrei.
+
+### Diagnose
+
+`3D000` ist der SQLSTATE-Code von PostgreSQL fuer `invalid_catalog_name`: die
+angeforderte Datenbank existiert nicht.
+
+Abgrenzung zu aehnlichen Faellen:
+
+| Meldung | Bedeutung |
+|---|---|
+| `ECONNREFUSED` | Server nicht erreichbar (siehe Etappe 3) |
+| `28P01` | Passwort falsch |
+| **`3D000`** | **Server erreichbar, Datenbank gibt es nicht** |
+
+Die Verbindung stand also. Nur `DB_NAME: wiki` zeigte ins Leere.
+
+### Ursache
+
+Die Datenbank `wiki` war in Etappe 3 **von Hand** angelegt worden:
+
+```sql
+CREATE DATABASE wiki;
+```
+
+Dieser Schritt stand weder in der Compose-Datei noch in der README. Auf der
+urspruenglichen Maschine existierte die Datenbank seitdem einfach weiter, und
+es fiel nicht auf, dass sie nicht durch das Repository entsteht.
+
+Ein Lehrbuchfall von "funktioniert auf meinem Rechner": nicht weil die Maschine
+besonders waere, sondern weil dort einmal jemand etwas getan hat, das nirgends
+festgehalten ist.
+
+### Lösung
+
+Das postgres-Image legt beim ersten Start eine Datenbank an, wenn man ihm den
+Namen nennt:
+
+```yaml
+  db:
+    environment:
+      POSTGRES_DB: wiki
+```
+
+**Einschraenkung:** Das wirkt ausschliesslich bei einem **leeren** Volume. Ist
+die Datenbank bereits initialisiert, wird die Variable ignoriert. Auf einem
+Rechner, auf dem der Stack schon einmal lief, muss das Volume geleert oder die
+Datenbank von Hand angelegt werden:
+
+```bash
+docker compose down -v      # nur, wenn dort keine Daten sind
+docker compose up -d
+```
+
+### Lehre daraus
+
+Jeder Handgriff, der einmalig beim Einrichten noetig war und nirgends
+festgehalten wurde, ist eine Zeitbombe. Er faellt nicht auf, solange dieselbe
+Maschine weiterlaeuft — und schlaegt beim Umzug zu, oft Monate spaeter und ohne
+erkennbaren Zusammenhang.
+
+Ein zweiter Rechner ist der einzige ehrliche Test dafuer. Er hat kein
+Gedaechtnis und keine Nachsicht.
+
+Fehlercodes lohnen sich uebrigens: `3D000` hat die Suche sofort auf "Datenbank
+existiert nicht" eingegrenzt, waehrend die Meldung selbst
+(`undefined:undefined`) nichts hergab.
