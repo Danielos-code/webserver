@@ -32,6 +32,20 @@ services:
       retries: 5
       start_period: 30s
 
+    # Verhindert, dass ein Prozess spaeter mehr Rechte bekommt, als er
+    # beim Start hatte. Linux kennt Programme, die absichtlich mit den
+    # Rechten ihres Besitzers laufen ("setuid", z.B. passwd) — ueber die
+    # laufen viele Rechteausweitungen. Dieser Schalter macht sie
+    # wirkungslos. Eine Zeile, kein Nachteil.
+    #
+    # Die Faehigkeiten (siehe nginx unten) bleiben bei db unangetastet:
+    # Der PostgreSQL-Prozess selbst laeuft ohnehin nicht als root, aber
+    # das Startskript des Images richtet als root Verzeichnisse ein und
+    # scheitert ohne diese Rechte. Begruendung in docs/entscheidungen.md,
+    # Abschnitt E13.
+    security_opt:
+      - no-new-privileges:true
+
   wiki:
     image: requarks/wiki:2
 
@@ -62,6 +76,15 @@ services:
       timeout: 5s
       retries: 5
       start_period: 60s
+
+    # Wiki.js laeuft laut Image schon als Benutzer "node" und nicht als
+    # root. Es braucht keine der rund 40 Sonderrechte des Kernels — also
+    # alle wegnehmen. Kontrolle:
+    #   docker compose exec wiki grep CapEff /proc/1/status   -> 0
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
 
   nginx:
     image: nginx:1.27
@@ -98,6 +121,58 @@ services:
       start_period: 10s
 
     # ------------------------------------------------------------------
+    # "root" ist in Linux nur die Benutzernummer 0. Die Macht steckt
+    # nicht in der Null, sondern in rund 40 Einzelerlaubnissen des
+    # Kernels ("Capabilities"), die sich einzeln wegnehmen lassen.
+    #
+    # nginx ist der einzige Dienst hier, der als Nummer 0 laeuft. Das
+    # muss so sein: Der Hauptprozess startet Arbeitsprozesse und stuft
+    # sie auf den harmlosen Benutzer "nginx" (Nummer 101) herunter — und
+    # genau das darf nur root.
+    #
+    # Also nicht das Image wechseln, sondern root alles wegnehmen, was er
+    # dafuer nicht braucht. Welche fuenf uebrig bleiben, wurde durch
+    # Weglassen ermittelt, nicht nachgeschlagen: Jeder Startversuch nennt
+    # den Kernel-Befehl, der abgelehnt wurde.
+    #
+    #   alles weg         chown(...) failed          -> CHOWN fehlt
+    #   + CHOWN           setgid(101) failed         -> SETGID fehlt
+    #   + SETGID          setuid(101) failed         -> SETUID fehlt
+    #   + SETUID          startet, HTTP 200
+    #   im echten Stack   cannot load certificate key: Permission denied
+    #   + DAC_READ_SEARCH startet
+    #
+    # Der letzte Punkt ist der lehrreichste: wiki.key hat die Rechte 600
+    # (nur der Besitzer darf lesen) und gehoert Nummer 1000. nginx laeuft
+    # als Nummer 0, ist also nicht der Besitzer. Dass root solche Dateien
+    # sonst trotzdem liest, ist keine Eigenschaft der Null, sondern die
+    # Erlaubnis DAC_OVERRIDE — und die war weggenommen.
+    #
+    # Zurueckgegeben wird die schwaechere Variante DAC_READ_SEARCH: nur
+    # lesen, nicht schreiben. Zum Einlesen des Schluessels genuegt das.
+    # Ausfuehrlich in docs/troubleshooting.md #5.
+    #
+    # NET_BIND_SERVICE tauchte NIE als Fehler auf, obwohl nginx die Ports
+    # 80 und 443 belegt. Die Regel "Ports unter 1024 nur fuer root" gilt
+    # im Container naemlich nicht — Docker schaltet sie ab
+    # (/proc/sys/net/ipv4/ip_unprivileged_port_start ist 0 statt 1024).
+    #
+    # Die Erlaubnis bleibt trotzdem stehen: Sie ist kein Zuviel an
+    # Rechten, sondern genau die, die zu diesen Ports gehoert. Und sie
+    # macht den Stack unabhaengig von einer Docker-Voreinstellung, auf
+    # die man sich anderswo nicht verlassen kann. Nach Etappe 8 wiegt
+    # Portabilitaet schwerer als die letzte Zeile Sparsamkeit.
+    # ------------------------------------------------------------------
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+      - SETUID
+      - SETGID
+      - CHOWN
+      - DAC_READ_SEARCH
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   # Von Compose verwaltet. Bewusst KEIN "external: true" mehr: dann muesste

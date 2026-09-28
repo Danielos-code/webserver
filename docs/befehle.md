@@ -458,6 +458,127 @@ Dateirechte lesen: `srw-rw---- root docker`
 | `git checkout -- <datei>` | Datei auf den letzten Commit zurücksetzen |
 | `git show <commit>:<datei>` | Eine Datei aus einem alten Commit ansehen |
 
+## Benutzer und Nummern (Etappe 9)
+
+Linux verwaltet Benutzer über **Nummern**, nicht über Namen. Die Nummer heißt
+**UID** (User ID). Der Name steht nur in der Textdatei `/etc/passwd`, damit
+Menschen nicht mit Zahlen hantieren müssen. `root` ist schlicht die Nummer 0.
+
+| Befehl | Zweck |
+|---|---|
+| `id` | Meine eigene Nummer und Gruppen |
+| `id <benutzer>` | Nummer eines anderen Benutzers |
+| `grep ':1000:' /etc/passwd` | Welcher Name gehört zu Nummer 1000? |
+| `ls -l` | Dateibesitzer als **Name** |
+| `ls -ln` | Dateibesitzer als **Nummer** — bei Containern das Ehrlichere |
+
+Dateirechte lesen, am Beispiel `-rw-------` (kurz: „600"):
+
+```
+-  rw-  ---  ---
+│   │    │    └─ alle anderen: nichts
+│   │    └────── Gruppe:       nichts
+│   └─────────── Besitzer:     lesen, schreiben
+└─────────────── Typ (- Datei, d Verzeichnis, l Verweis, s Socket)
+```
+
+## Wer läuft als wem? (Etappe 9)
+
+| Befehl | Zeigt |
+|---|---|
+| `docker top <container> -o user,pid,args` | Die **tatsächlich laufenden** Prozesse, aus Sicht des Hosts |
+| `docker compose exec <dienst> id` | Als wem ein **neu gestarteter** Prozess im Container läuft |
+| `ps -o user,pid,comm` (im Container) | Dieselben Prozesse, aus Sicht des Containers |
+
+Die letzten beiden zeigen für denselben Prozess oft **verschiedene Namen**:
+
+```
+docker top    →  message+  nginx: worker process     (Host kennt 101 so)
+im Container  →  nginx     nginx: worker process     (Image kennt 101 so)
+```
+
+Grund: Es gibt nur einen Nummernraum, aber jede Seite schlägt die Nummer in
+ihrer eigenen `/etc/passwd` nach. **Die Nummer zählt, der Name ist nur ein
+Aufkleber.**
+
+Vorsicht bei `exec`: Es startet einen *neuen* Prozess, und zwar als dem im
+Image hinterlegten Benutzer. Das kann root sein, obwohl der eigentliche Dienst
+längst heruntergestuft wurde. `docker top` lügt nicht.
+
+## Capabilities — root in Einzelteilen
+
+Die Nummer 0 ist für sich genommen bedeutungslos. Die Macht steckt in rund 40
+Einzelerlaubnissen des Kernels, die sich einzeln wegnehmen lassen.
+
+| Erlaubnis | Bedeutet |
+|---|---|
+| `DAC_OVERRIDE` | Dateirechte ignorieren — *das* ist „root darf alles" |
+| `DAC_READ_SEARCH` | Dasselbe, aber nur lesend. Schwächer, meist ausreichend |
+| `CHOWN` | Ändern, wem eine Datei gehört |
+| `SETUID` / `SETGID` | Eigene Benutzer-/Gruppennummer wechseln |
+| `NET_BIND_SERVICE` | Ports unter 1024 belegen |
+| `NET_ADMIN` | Netzwerk konfigurieren — selten nötig |
+| `SYS_ADMIN` | Sammelbecken, faktisch wieder volles root. Warnsignal |
+
+```yaml
+# In der docker-compose.yml
+cap_drop:  [ALL]                  # erst alles wegnehmen
+cap_add:   [CHOWN, SETUID, SETGID]   # dann einzeln zurückgeben
+security_opt:
+  - no-new-privileges:true        # kostet nichts, immer setzen
+```
+
+`no-new-privileges` verhindert, dass ein Prozess später mehr Rechte bekommt,
+als er beim Start hatte — auch nicht über ein `setuid`-Programm.
+
+| Befehl | Zweck |
+|---|---|
+| `docker compose exec <d> grep CapEff /proc/1/status` | Was hat der Hauptprozess **wirklich**? |
+| `capsh --decode=0x4c5` | Die Zahl in Namen übersetzen (Paket `libcap2-bin`) |
+| `docker inspect <c> --format '{{.HostConfig.CapAdd}} {{.HostConfig.CapDrop}}'` | Was wurde konfiguriert? |
+| `docker inspect <c> --format '{{.HostConfig.Privileged}}'` | Läuft privilegiert? (sollte `false` sein) |
+| `docker run --rm --cap-drop ALL --cap-add X <image>` | Einzeln ausprobieren |
+
+Der Kernel führt die Erlaubnisse eines Prozesses als eine Zahl, in der jedes
+Bit für eine Erlaubnis steht. `CapEff: 0` heißt: keine einzige.
+
+```
+$ docker compose exec nginx grep CapEff /proc/1/status
+CapEff: 00000000000004c5
+$ capsh --decode=0x4c5
+cap_chown, cap_dac_read_search, cap_setgid, cap_setuid, cap_net_bind_service
+```
+
+**Vorgehen zum Herausfinden, was ein Dienst braucht:** erst alles wegnehmen,
+dann einzeln zurückgeben. Nichts nachschlagen — die Fehlermeldung nennt jedes
+Mal den abgelehnten Kernel-Befehl:
+
+| Meldung beim Start | Fehlt |
+|---|---|
+| `chown(...) failed (1: Operation not permitted)` | `CHOWN` |
+| `setuid(N) failed` / `setgid(N) failed` | `SETUID` / `SETGID` |
+| `bind() to 0.0.0.0:80 failed (13: Permission denied)` | `NET_BIND_SERVICE` |
+| `fopen(...) Permission denied` bei fremder Datei | `DAC_READ_SEARCH` (lesen) bzw. `DAC_OVERRIDE` (auch schreiben) |
+
+## Container vs. virtuelle Maschine — was ist wirklich getrennt?
+
+Eine VM bringt einen **eigenen Kernel** mit. Ein Container nicht — er benutzt
+den des Wirtsrechners und ist im Grunde ein normaler Prozess, dem die **Sicht**
+beschnitten wurde. Diese Beschränkungen heißen *Namespaces*.
+
+| Prüfung | Befehl | Ergebnis hier |
+|---|---|---|
+| Kernel | `uname -r` innen und außen | **identisch** — der entscheidende Punkt |
+| Prozesse | `ls /proc \| grep -c '^[0-9]'` | 14 im Container, 290 auf dem Host |
+| Rechnername | `hostname` | `1af9f484abdf` vs. `ubuntu2404vbox` |
+| Dateisystem | `ls /` | eigenes Wurzelverzeichnis |
+| Ports unter 1024 | `cat /proc/sys/net/ipv4/ip_unprivileged_port_start` | Host `1024`, Container `0` — Docker hebt die Regel im Container auf |
+
+Getrennt ist die Sicht, nicht die Maschine. Und die Trennung lässt sich
+aufheben: `-v /:/host` reicht das Dateisystem des Hosts hinein, `--pid=host`
+dessen Prozesse, `--privileged` hebt praktisch alles auf. Deshalb ist die
+Mitgliedschaft in der Gruppe `docker` gleichbedeutend mit root — siehe E1.
+
 ## Healthchecks — Lebenszeichen
 
 Ein kleines Kommando, das Docker regelmäßig ausführt, um zu fragen: arbeitet

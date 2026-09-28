@@ -292,3 +292,146 @@ Gedaechtnis und keine Nachsicht.
 Fehlercodes lohnen sich uebrigens: `3D000` hat die Suche sofort auf "Datenbank
 existiert nicht" eingegrenzt, waehrend die Meldung selbst
 (`undefined:undefined`) nichts hergab.
+
+---
+## #5 — nginx startet immer wieder neu: `cannot load certificate key ... Permission denied`
+
+### Symptom
+
+Nach dem Haerten in Etappe 9 (`cap_drop: ALL` in der Compose-Datei) laufen
+Datenbank und Wiki normal, nginx aber nicht:
+
+```
+SERVICE   STATUS
+db        Up About a minute (healthy)
+nginx     Restarting (1) 3 seconds ago      <- startet im Kreis
+wiki      Up About a minute (healthy)
+```
+
+Verwirrend war: Vorher lief derselbe Container mit **derselben** Konfiguration
+und **denselben** Dateien monatelang fehlerfrei. Geaendert wurden nur Rechte.
+
+### Diagnose
+
+Bei einer Neustartschleife steht die Ursache immer direkt vor dem Neustart.
+`--tail` zeigt nur das Ende, ohne alle vorherigen Durchlaeufe:
+
+```bash
+docker compose logs --tail 15 nginx
+```
+
+```
+[emerg] 1#1: cannot load certificate key "/etc/nginx/certs/wiki.key":
+  ... Permission denied:calling fopen(/etc/nginx/certs/wiki.key, r)
+```
+
+`fopen` heisst "Datei oeffnen", `r` steht fuer lesend. Also **kein**
+TLS-Problem, sondern ein Rechteproblem: nginx darf die Datei nicht lesen.
+
+Die beiden naechsten Fragen sind damit klar — wem gehoert die Datei, und wer
+will sie lesen?
+
+```bash
+$ ls -ln nginx/certs/
+-rw-r--r-- 1 1000 1000 1172 wiki.crt
+-rw------- 1 1000 1000 1704 wiki.key      <- Rechte 600, Besitzer 1000
+
+$ docker top webserver-nginx-1 -o user,args
+root  nginx: master process                <- Leser ist Nummer 0
+```
+
+> `ls -ln` statt `ls -l`: Das `n` zeigt die **Nummern** statt der Namen. Genau
+> darauf kommt es hier an.
+
+Zum Lesen der Zeile `-rw-------`, auch "600" genannt: Sie besteht aus drei
+Dreiergruppen — Rechte des Besitzers, der Gruppe, aller anderen. Hier also
+`rw-` fuer den Besitzer, `---` fuer die Gruppe, `---` fuer alle anderen.
+**Nur der Besitzer darf lesen und schreiben, sonst niemand.**
+
+Besitzer ist Nummer **1000** (der Benutzer auf dem Host). nginx laeuft als
+Nummer **0**. Null ist nicht Tausend — und "alle anderen" duerfen nichts.
+
+**Die Datei war fuer nginx also immer schon gesperrt.** Es ist nur nie
+aufgefallen.
+
+### Ursache
+
+Weil Linux die Nummer 0 ("root") die Rechtepruefung des Dateisystems
+ueberspringen laesst. Das ist aber **keine Eigenschaft der Null**, sondern eine
+einzeln abschaltbare Erlaubnis des Kernels — eine von rund 40, die
+*Capabilities* heissen. Diese hier heisst `CAP_DAC_OVERRIDE`.
+
+> DAC steht fuer *Discretionary Access Control* und bezeichnet das klassische
+> Rechtemodell mit Besitzer, Gruppe und `rwx`. `DAC_OVERRIDE` heisst also
+> woertlich: "darf dieses Modell uebergehen".
+
+`cap_drop: ALL` nimmt alle 40 weg, diese eingeschlossen. Damit steht root vor
+der Datei wie jeder andere Benutzer auch.
+
+Dasselbe Muster erklaert auch die drei Fehler, die beim schrittweisen
+Zurueckgeben vorher aufgetreten waren. Jede Meldung nennt den abgelehnten
+Kernel-Befehl und damit die fehlende Faehigkeit:
+
+| Meldung | Fehlende Faehigkeit |
+|---|---|
+| `chown("/var/cache/nginx/client_temp", 101) failed` | `CHOWN` — Besitzer aendern |
+| `setgid(101) failed` | `SETGID` — Gruppennummer wechseln |
+| `setuid(101) failed` | `SETUID` — Benutzernummer wechseln |
+| `cannot load certificate key ... Permission denied` | `DAC_READ_SEARCH` — fremde Datei lesen |
+
+### Loesung
+
+Nicht `DAC_OVERRIDE` zurueckgeben, sondern die **schwaechere** Variante
+`DAC_READ_SEARCH`. Der Unterschied:
+
+| Faehigkeit | Erlaubt |
+|---|---|
+| `DAC_OVERRIDE` | fremde Dateien lesen **und schreiben** |
+| `DAC_READ_SEARCH` | fremde Dateien nur **lesen** |
+
+nginx muss den Schluessel nur einlesen. Beide Varianten wurden ausprobiert,
+beide funktionieren — also die schwaechere nehmen.
+
+```yaml
+cap_drop:
+  - ALL
+cap_add:
+  - DAC_READ_SEARCH   # wiki.key hat Rechte 600 und gehoert Nummer 1000
+  - CHOWN             # Cache- und Log-Verzeichnis einrichten
+  - SETUID            # Arbeitsprozesse herunterstufen
+  - SETGID
+  - NET_BIND_SERVICE  # Ports 80 und 443, siehe Kommentar in der Compose-Datei
+```
+
+Danach startet nginx und liefert HTTPS mit Statuscode 200.
+
+### Die andere moegliche Loesung, und warum nicht
+
+Statt root eine Erlaubnis zurueckzugeben, koennte man **die Datei** aendern:
+gehoert sie Nummer 0, genuegen die Rechte 600 ohne jede Ausnahme.
+
+```bash
+sudo chown 0:0 nginx/certs/wiki.key
+```
+
+Verworfen, weil dann das Erzeugungsskript `sudo` braeuchte und auf jeder neuen
+Maschine daran gedacht werden muesste. Genau die Art undokumentierter
+Handgriff, die in Etappe 8 zum Problem wurde.
+
+### Lehre daraus
+
+**Root ist kein Schalter, sondern ein Buendel.** Die Nummer 0 bedeutet fuer
+sich genommen wenig; die Macht steckt in rund 40 einzelnen Erlaubnissen, die
+der Kernel getrennt vergibt. Nimmt man sie weg, bleibt ein root uebrig, der
+fast nichts mehr darf.
+
+**Haertung deckt stille Abhaengigkeiten auf.** Dass nginx darauf angewiesen
+war, Dateirechte uebergehen zu duerfen, wusste vorher niemand — es hat nur nie
+gestoert. Rechte wegzunehmen ist deshalb nicht nur eine
+Sicherheitsmassnahme, sondern zeigt ueberhaupt erst, was ein Dienst wirklich
+tut.
+
+**Und ein Vorgehen, das sich bewaehrt hat:** erst alles wegnehmen, dann
+einzeln zurueckgeben, bis es laeuft. Man muss nichts nachschlagen — die
+Fehlermeldung nennt jedes Mal den abgelehnten Kernel-Befehl und damit die
+fehlende Faehigkeit.

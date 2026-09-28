@@ -770,3 +770,281 @@ naechste Schritt waere eine Ueberwachung, die Alarm schlaegt — sinnvoll erst,
 wenn der Stack auf einem Server laeuft, auf den man nicht taeglich schaut
 (siehe Kuer im Lernplan).
 
+---
+
+## E13 — Den Containern Rechte wegnehmen
+
+**Etappe:** 9 · **Status:** entschieden
+
+### Vorwissen: Linux kennt keine Benutzernamen
+
+Das ist die Grundlage fuer alles Weitere, deshalb zuerst.
+
+Linux verwaltet Benutzer ueber **Nummern**, nicht ueber Namen. Diese Nummer
+heisst **UID** (User ID, also Benutzernummer). Der Name ist nur eine
+Beschriftung: Er steht in der Textdatei `/etc/passwd`, damit Menschen nicht
+mit Zahlen hantieren muessen.
+
+```
+$ id
+uid=1000(admini) ...
+
+$ grep -E '^(root|admini):' /etc/passwd
+root:x:0:...          <- Nummer 0
+admini:x:1000:...     <- Nummer 1000
+```
+
+Gehoert eine Datei dem Benutzer `admini`, merkt sich das Dateisystem nicht
+"admini", sondern **1000**. Der Name wird erst beim Anzeigen nachgeschlagen.
+
+**Und "root" ist nichts anderes als die Nummer 0.**
+
+### Kontext: Wer laeuft hier eigentlich als wem?
+
+Bestandsaufnahme zu Beginn der Etappe. Dieselben drei Container, zweimal
+betrachtet:
+
+```
+von innen (docker compose exec)     von aussen (docker top)
+nginx  uid=0(root)                  root      nginx: master process
+                                    message+  nginx: worker process
+wiki   uid=1000(node)               admini    node --no-deprecation server
+db     uid=0(root)                  dnsmasq   postgres
+```
+
+Die Namen stimmen nicht ueberein, obwohl es dieselben Prozesse sind. Der Grund
+folgt direkt aus dem Vorwissen oben: Jeder Container hat eine **eigene
+`/etc/passwd`**, also ein eigenes Namensverzeichnis. Die Nummern sind
+dieselben, nur die Aufkleber unterscheiden sich:
+
+| Nummer | So nennt sie das Ubuntu | So nennt sie der Container |
+|---|---|---|
+| 101 | `messagebus` | `nginx` |
+| 999 | `dnsmasq` | `postgres` |
+| 1000 | `admini` | `node` |
+
+**Die Nummer zaehlt, der Name ist nur ein Aufkleber.**
+
+Die letzte Zeile verdient Aufmerksamkeit: Der Wiki-Prozess laeuft unter
+Nummer 1000 — derselben Nummer wie der Benutzer auf dem Host. Fuer den Kernel
+sind die beiden nicht zu unterscheiden.
+
+Ein Hinweis zur Messung: `docker compose exec` startet einen **neuen** Prozess,
+und zwar als dem Benutzer, den das Image vorgibt. Das kann root sein, obwohl
+der eigentliche Dienst laengst heruntergestuft wurde — beim
+Datenbank-Container ist genau das der Fall. `docker top` zeigt dagegen die
+tatsaechlich laufenden Prozesse.
+
+### Und warum ist das nicht wie bei einer virtuellen Maschine?
+
+Weil eine VM ihren **eigenen Kernel** mitbringt, ein Container aber den des
+Wirtsrechners benutzt:
+
+```
+Host:      uname -r  ->  7.0.0-31-generic
+Container: uname -r  ->  7.0.0-31-generic     (derselbe)
+```
+
+Ein Container ist kein kleiner Computer, sondern ein ganz normaler Prozess,
+dem die **Sicht** beschnitten wurde. Diese Beschraenkungen heissen
+*Namespaces*:
+
+| Was er sieht | Container | Host |
+|---|---|---|
+| Prozesse | 14 | 290 |
+| Rechnername | `1af9f484abdf` | `ubuntu2404vbox` |
+| Dateisystem | eigenes Wurzelverzeichnis | das echte |
+
+Getrennt ist die Sicht, nicht die Maschine. Deshalb gilt die Benutzernummer
+ueber die Containergrenze hinweg, und deshalb ist die Trennung duenner, als
+sie aussieht. Wer dem Docker-Daemon Befehle geben darf, kann sie aufheben
+(`-v /:/host`, `--pid=host`, `--privileged`) — siehe E1.
+
+### Vorwissen: root ist ein Buendel, kein Schalter
+
+Die Nummer 0 ist fuer sich genommen bedeutungslos. Die Macht steckt in rund
+40 Einzelerlaubnissen, die der Kernel an sie vergibt. Sie heissen
+**Capabilities** (Faehigkeiten) und lassen sich einzeln wegnehmen.
+
+| Faehigkeit | Erlaubt |
+|---|---|
+| `CHOWN` | aendern, wem eine Datei gehoert |
+| `SETUID` / `SETGID` | die eigene Benutzer-/Gruppennummer wechseln |
+| `DAC_OVERRIDE` | **Dateirechte ignorieren** — das ist "root darf alles" |
+| `DAC_READ_SEARCH` | dasselbe, aber nur lesend |
+| `NET_BIND_SERVICE` | Ports unter 1024 belegen |
+| `SYS_ADMIN` | Sammelbecken, faktisch wieder volles root |
+
+Nimmt man alle weg, bleibt ein root uebrig, der fast nichts mehr darf.
+
+### Warum ueberhaupt Rechte wegnehmen?
+
+Nicht, weil ein Angriff erwartet wird, sondern um den **Schaden zu begrenzen**,
+falls doch einer gelingt. Bricht jemand ueber eine Luecke in Wiki.js ein,
+sitzt er in einem Prozess, der nicht einmal mehr den Besitzer einer Datei
+aendern kann. Er ist damit nicht harmlos — aber deutlich eingeschraenkter.
+
+### Betrachtete Alternativen fuer nginx
+
+nginx war der einzige Dienst, dessen Hauptprozess als Nummer 0 lief.
+
+| Option | Bewertung |
+|---|---|
+| So lassen | nginx behaelt alle Standardfaehigkeiten, obwohl es fuenf davon braucht |
+| Anderes Image (`nginxinc/nginx-unprivileged`) | Laeuft komplett ohne root. Sauber, aber: lauscht auf anderen Ports, also Konfiguration und Port-Zuordnung aendern — und das Zertifikat muesste fuer eine andere Benutzernummer lesbar gemacht werden. Das Rechteproblem waere nur verschoben. |
+| **Faehigkeiten einzeln beschneiden** | Image und Konfiguration bleiben, der Eingriff sind vier Zeilen. Und er zwingt dazu, herauszufinden, was nginx wirklich braucht. |
+
+Warum der nginx-Hauptprozess ueberhaupt root sein muss: Er startet mehrere
+Arbeitsprozesse und stuft diese auf einen harmlosen Benutzer herunter
+(Nummer 101). Genau dieses Herunterstufen darf nur root.
+
+### Entscheidung
+
+Allen Diensten wird `no-new-privileges` gesetzt. Faehigkeiten werden
+weggenommen, wo es geht:
+
+| Dienst | Faehigkeiten | Begruendung |
+|---|---|---|
+| `wiki` | **alle weg** | Laeuft laut Image ohnehin nicht als root und braucht keine |
+| `nginx` | 5 einzeln zurueckgegeben | Hauptprozess muss root sein, siehe oben |
+| `db` | **unveraendert** | Siehe unten |
+
+### Wie die fuenf Faehigkeiten ermittelt wurden
+
+Nicht nachgeschlagen, sondern gemessen: **erst alles wegnehmen, dann einzeln
+zurueckgeben, bis es laeuft.** Jeder Startversuch nennt genau den Befehl an den
+Kernel, der abgelehnt wurde — und damit die fehlende Faehigkeit.
+
+| Stand | Fehler beim Start | Fehlt also |
+|---|---|---|
+| alles weg | `chown("/var/cache/nginx/client_temp", 101) failed` | `CHOWN` |
+| `+ CHOWN` | `setgid(101) failed` | `SETGID` |
+| `+ SETGID` | `setuid(101) failed` | `SETUID` |
+| `+ SETUID` | startet, liefert HTTP 200 | — |
+| im echten Stack | `cannot load certificate key: Permission denied` | `DAC_READ_SEARCH` |
+
+Der letzte Fall ist der lehrreichste und deshalb als
+[Troubleshooting #5](troubleshooting.md) ausfuehrlich festgehalten.
+
+Kurzfassung: Der private Schluessel `wiki.key` hat die Rechte **600** — nur
+der Besitzer darf lesen. Besitzer ist Nummer 1000. nginx laeuft als Nummer 0,
+ist also **nicht** der Besitzer. Dass root solche Dateien sonst trotzdem
+liest, ist keine Eigenschaft der Null, sondern die Faehigkeit `DAC_OVERRIDE`.
+Die war gerade weggenommen worden.
+
+Zurueckgegeben wurde nicht `DAC_OVERRIDE` (lesen **und** schreiben), sondern
+die schwaechere `DAC_READ_SEARCH` (nur lesen). Zum Einlesen des Schluessels
+genuegt das; beide Varianten wurden ausprobiert.
+
+### Ergebnis kontrollieren
+
+Der Kernel fuehrt die Faehigkeiten eines Prozesses als eine Zahl, in der jedes
+Bit fuer eine Faehigkeit steht. Ablesen und uebersetzen:
+
+```bash
+$ docker compose exec nginx grep CapEff /proc/1/status
+CapEff: 00000000000004c5
+
+$ capsh --decode=0x4c5
+cap_chown, cap_dac_read_search, cap_setgid, cap_setuid, cap_net_bind_service
+```
+
+Genau die fuenf, nichts sonst. Bei `wiki` und `db` steht dort `0` — keine
+einzige Faehigkeit.
+
+### Ueberraschung: `NET_BIND_SERVICE` wird gar nicht gebraucht
+
+Die bekannte Regel "Ports unter 1024 darf nur root belegen" gilt **im
+Container nicht**. Der zustaendige Kernel-Schalter steht dort anders:
+
+```
+/proc/sys/net/ipv4/ip_unprivileged_port_start
+  Host:      1024
+  Container: 0        <- keine Einschraenkung
+```
+
+Docker setzt das seit Version 20.10 in jedem Container so. Nachgemessen:
+nginx startet auch ohne diese Faehigkeit und liefert HTTP 200.
+
+Sie bleibt trotzdem stehen — aus zwei Gruenden. Erstens ist sie kein Zuviel an
+Rechten: Sie ist genau die Faehigkeit, die zum Belegen dieser Ports gehoert.
+Zweitens haengt der Stack sonst an einer Docker-Voreinstellung, die andere
+Umgebungen (Podman, aeltere Docker-Versionen, eigene Einstellungen) nicht
+teilen muessen. Nach Etappe 8 wiegt Portabilitaet schwerer als die letzte
+Zeile Sparsamkeit.
+
+### Warum `db` unveraendert bleibt
+
+Der eigentliche PostgreSQL-Prozess laeuft schon als Nummer 999 und hat
+`CapEff: 0` — ein Prozess, der nicht root ist, hat ohnehin keine Faehigkeiten.
+Da ist nichts mehr wegzunehmen.
+
+Das **Startskript** des Images laeuft aber als root und richtet bei jedem
+Start Verzeichnisse und Rechte ein. Mit `cap_drop: ALL` scheitert es:
+
+```
+chmod: changing permissions of '/var/run/postgresql': Operation not permitted
+chown: changing ownership of '/var/lib/postgresql/18/docker': Operation not permitted
+```
+
+Geprueft in beiden Faellen — mit leerem **und** mit bereits eingerichtetem
+Datenverzeichnis. Es scheitert jedes Mal sofort, nicht erst auf einer neuen
+Maschine. Ein lauter Fehler, keine Zeitbombe.
+
+Man koennte die noetigen Faehigkeiten einzeln zurueckgeben. Das waere am Ende
+fast der volle Satz und muesste bei jeder neuen PostgreSQL-Version neu
+geprueft werden. Der Gewinn stuende in keinem Verhaeltnis.
+
+`no-new-privileges` kommt trotzdem dazu — das kostet nichts.
+
+### Was `no-new-privileges` tut
+
+Es setzt einen Schalter im Kernel, der besagt: Kein Prozess in diesem
+Container kann spaeter mehr Rechte bekommen, als er beim Start hatte.
+
+Das ist noetig, weil Linux einen Mechanismus kennt, mit dem ein Programm
+absichtlich mit den Rechten seines Besitzers statt seines Aufrufers laeuft
+(`setuid`-Programme — `passwd` ist das klassische Beispiel). Genau ueber
+solche Programme laufen viele Rechteausweitungen. Der Schalter macht sie
+wirkungslos.
+
+Eine Zeile, kein Nachteil, wirkt gegen eine ganze Klasse von Angriffen. Die
+billigste Haertung ueberhaupt.
+
+### Was bewusst nicht gemacht wurde
+
+| Massnahme | Warum nicht |
+|---|---|
+| `read_only: true` (Dateisystem schreibgeschuetzt) | nginx braucht sein Cache-Verzeichnis beschreibbar, Wiki.js ein Arbeitsverzeichnis. Machbar, aber ein eigener Arbeitsschritt |
+| `user:`-Feld setzen | Wuerde dem nginx-Hauptprozess root nehmen, **bevor** er seine Arbeitsprozesse herunterstufen kann. Dafuer gibt es das Unprivileged-Image |
+| Images auf eine Pruefsumme festnageln | Siehe unten |
+
+### Woher die Images kommen und warum ihnen vertraut wird
+
+Seit Etappe 4 stehen feste Versionsangaben statt `latest` (`postgres:18`,
+`requarks/wiki:2`, `nginx:1.27`). Ein solcher **Tag** ist aber nur ein Zeiger
+und kann verschoben werden: `nginx:1.27` zeigt morgen auf den naechsten
+Korrekturstand.
+
+Alternativ koennte man auf eine Pruefsumme festnageln
+(`nginx:1.27@sha256:...`). Dann laeuft garantiert exakt dasselbe. Bewusst
+nicht gemacht: Korrekturstaende enthalten typischerweise
+Sicherheitsverbesserungen, die man haben **will**. Eine Pruefsumme macht jede
+Aktualisierung zur Handarbeit und die Compose-Datei unleserlich. Fuer ein
+Lernprojekt ist der Tag die richtige Abwaegung; wo Auslieferungen exakt
+reproduzierbar sein muessen, waere die Antwort umgekehrt.
+
+| Image | Herkunft |
+|---|---|
+| `nginx`, `postgres` | Docker Official Images — von Docker gepflegt, Bauanleitung oeffentlich einsehbar, automatisch neu gebaut |
+| `requarks/wiki` | Vom Hersteller von Wiki.js selbst. Kein offizielles Image, aber die naheliegende Quelle |
+
+Was bleibt: **Vertrauen in den Herausgeber, nicht in den Inhalt.** Geprueft
+wurde nichts. Ein Schwachstellenscanner (`docker scout cves <image>` oder
+`trivy image <image>`) waere der naechste Schritt.
+
+### Offen
+
+- `read_only: true` mit Ausnahmen fuer die Schreibpfade
+- Ein Schwachstellenscan der drei Images — und der Umgang mit dem Ergebnis
+- Ein ungesunder Container wird erkannt, aber nicht neu gestartet (siehe E12)
