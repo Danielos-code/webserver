@@ -157,16 +157,81 @@ aus und müssen gegebenenfalls angepasst werden.
 |---|---|
 | Starten | `docker compose up -d` |
 | Stoppen | `docker compose down` |
-| Status | `docker compose ps` |
+| Status | `docker compose ps` — Spalte STATUS zeigt `(healthy)` |
 | Logs mitlesen | `docker compose logs -f` |
-| Logs eines Dienstes | `docker compose logs wiki` |
+| Logs eines Dienstes | `docker compose logs --tail 20 wiki` |
+| Warum ist ein Dienst ungesund? | `docker inspect webserver-wiki-1 --format '{{json .State.Health}}'` |
 | Nginx-Konfiguration prüfen | `docker compose exec nginx nginx -t` |
 | Nginx-Konfiguration neu laden | `docker compose exec nginx nginx -s reload` |
 | Neuere Images holen | `docker compose pull && docker compose up -d` |
 
-> `docker compose down -v` löscht zusätzlich die Volumes des Projekts. Das
-> Datenbank-Volume ist als `external` deklariert und dadurch geschützt —
-> Vorsicht ist trotzdem angebracht.
+> **Achtung:** `docker compose down -v` löscht zusätzlich die Volumes des
+> Projekts — und damit **die gesamte Datenbank**. Seit Etappe 8 wird
+> `wiki-db-data` von Compose verwaltet (vorher `external: true`), damit es auf
+> einer neuen Maschine nicht von Hand angelegt werden muss. Der Preis dafür ist
+> genau diese Gefahr. Der Schutz dagegen ist die tägliche Sicherung, nicht eine
+> Zeile in der Compose-Datei.
+
+### Zustand der Dienste
+
+Alle drei Container melden selbst, ob sie arbeitsfähig sind:
+
+```
+$ docker compose ps
+SERVICE   STATUS
+db        Up 2 minutes (healthy)
+nginx     Up 2 minutes (healthy)
+wiki      Up 2 minutes (healthy)
+```
+
+| Dienst | Geprüft wird |
+|---|---|
+| `db` | `pg_isready` — nimmt PostgreSQL Verbindungen an? |
+| `wiki` | `/healthz` von Wiki.js |
+| `nginx` | `/healthz` aus `nginx/default.conf` |
+
+Wiki.js startet erst, wenn die Datenbank `healthy` meldet — nicht schon, wenn
+ihr Container läuft.
+
+> Ein Container, der `unhealthy` wird, wird von Compose **nicht** automatisch
+> neu gestartet. Der Zustand wird sichtbar gemacht, nicht behoben.
+
+### Sicherheit
+
+Jeder Container läuft mit so wenig Rechten wie möglich. Der Gedanke dahinter:
+Falls jemand über eine Lücke in eine Anwendung einbricht, soll er dort so
+wenig anrichten können wie möglich.
+
+Linux verteilt die Macht von `root` nicht am Stück, sondern als rund 40
+einzelne Erlaubnisse — Dateirechte übergehen, Besitzer ändern, kleine Ports
+belegen und so weiter. Sie lassen sich einzeln wegnehmen.
+
+| Dienst | Läuft als Benutzer | Erlaubnisse |
+|---|---|---|
+| `wiki` | `node`, nicht root | **keine einzige** |
+| `db` | `postgres`, nicht root | Standard — das Startskript des Images braucht sie |
+| `nginx` | Hauptprozess root, Arbeitsprozesse `nginx` | **5 von rund 40** |
+
+Der nginx-Hauptprozess muss root sein: Er stuft seine Arbeitsprozesse auf
+einen harmlosen Benutzer herunter, und genau das darf nur root.
+
+Zusätzlich ist überall gesetzt, dass kein Prozess später mehr Rechte bekommen
+kann, als er beim Start hatte (`no-new-privileges`).
+
+Nachprüfen lässt sich das so — die Zahl ist eine Bitliste der Erlaubnisse:
+
+```bash
+$ docker compose exec nginx grep CapEff /proc/1/status
+CapEff: 00000000000004c5
+
+$ capsh --decode=0x4c5
+cap_chown, cap_dac_read_search, cap_setgid, cap_setuid, cap_net_bind_service
+```
+
+Bei `wiki` steht dort `0`.
+
+Wie diese fünf ermittelt wurden und warum es genau diese sind:
+[E13](docs/entscheidungen.md) · [Troubleshooting #5](docs/troubleshooting.md)
 
 ### Sicherung
 
@@ -258,6 +323,8 @@ Stand.
 | `DB_PASSWORD fehlt` | keine `.env` | `cp .env.example .env` und ausfüllen |
 | `502 Bad Gateway` | Wiki.js läuft nicht | `docker compose logs wiki` |
 | Browser warnt vor dem Zertifikat | selbst ausgestellt | erwartetes Verhalten, siehe Schritt 5 |
+| `nginx` startet in einer Schleife, Log zeigt `Permission denied` beim Schlüssel | fehlende Capability `DAC_READ_SEARCH` | [Troubleshooting #5](docs/troubleshooting.md) |
+| Dienst steht auf `unhealthy` | Healthcheck schlägt fehl | `docker inspect <container> --format '{{json .State.Health}}'` zeigt die letzten Läufe mit Ausgabe |
 
 Weitere, ausführlich dokumentierte Fälle in
 [`docs/troubleshooting.md`](docs/troubleshooting.md).
