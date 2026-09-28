@@ -15,10 +15,37 @@ services:
       - wiki-db-data:/var/lib/postgresql
     restart: unless-stopped
 
+    # Lebenszeichen. Docker fuehrt dieses Kommando regelmaessig aus und
+    # zeigt das Ergebnis in "docker compose ps" als (healthy) an.
+    #
+    # pg_isready fragt: nimmst du Verbindungen an? Das ist mehr als
+    # "laeuft der Prozess" — nach einem Absturz laeuft PostgreSQL eine
+    # Weile, ohne etwas anzunehmen.
+    #
+    # start_period ist kein Intervall, sondern eine Schonfrist beim
+    # Start: Fehlschlaege zaehlen darin nicht mit. Beim allerersten Mal
+    # legt PostgreSQL erst sein Datenverzeichnis an.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d wiki"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
   wiki:
     image: requarks/wiki:2
+
+    # Vorher stand hier nur "- db". Das liest sich wie "warte auf die
+    # Datenbank", bedeutet aber nur "starte sie zuerst". Zwischen
+    # "Container laeuft" und "PostgreSQL nimmt Verbindungen an" liegen
+    # aber ein paar Sekunden — und in dieser Luecke scheitert Wiki.js mit
+    # ECONNREFUSED ("niemand nimmt ab") und startet sich neu.
+    #
+    # Es hat funktioniert, aber durch Zufall. Mit service_healthy wartet
+    # Compose jetzt wirklich auf den Healthcheck der Datenbank.
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     environment:
       DB_TYPE: postgres
       DB_HOST: db
@@ -28,10 +55,27 @@ services:
       DB_NAME: wiki
     restart: unless-stopped
 
+    # Wiki.js bringt einen eigenen Endpunkt dafuer mit.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3000/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
   nginx:
     image: nginx:1.27
+
+    # Hier genuegt service_started — anders als oben bei wiki. nginx muss
+    # beim Start nur den Namen "wiki" in eine Adresse aufloesen koennen,
+    # und dafuer reicht es, dass der Container existiert.
+    #
+    # Mit service_healthy waere nginx erst nach gut einer Minute da und
+    # koennte in dieser Zeit nicht einmal eine Fehlerseite ausliefern.
+    # Strenger ist hier also nicht besser.
     depends_on:
-      - wiki
+      wiki:
+        condition: service_started
     ports:
       - "80:80"
       - "443:443"
@@ -41,6 +85,19 @@ services:
       # vorher einmalig ./scripts/zertifikat-erstellen.sh aufrufen.
       - ./nginx/certs:/etc/nginx/certs:ro
     restart: unless-stopped
+
+    # Fragt die Adresse /healthz ab, die in nginx/default.conf extra
+    # dafuer eingerichtet wurde. Bewusst ueber Port 80 ohne
+    # Verschluesselung: Geprueft werden soll, ob nginx antwortet — nicht,
+    # ob das selbst ausgestellte Zertifikat gefaellt.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+    # ------------------------------------------------------------------
 
 volumes:
   # Von Compose verwaltet. Bewusst KEIN "external: true" mehr: dann muesste

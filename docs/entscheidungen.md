@@ -588,3 +588,185 @@ Das Repository gehoert in das **Linux-Dateisystem** von WSL2 (`~/Projekte/...`),
 nicht unter `/mnt/c/...`. Dateizugriffe ueber die Windows-Grenze sind langsam
 und machen bei Rechten Probleme — dieselbe Begruendung, aus der in E2 Named
 Volumes gegenueber Bind Mounts bevorzugt wurden.
+
+---
+
+## E12 — Lebenszeichen: `depends_on` hat nie das zugesichert, was es zu versprechen schien
+
+**Etappe:** 9 · **Status:** entschieden
+
+### Kontext
+
+In der Compose-Datei stand seit Etappe 4 diese Zeile beim Wiki:
+
+```yaml
+depends_on:
+  - db
+```
+
+Das liest sich wie "starte das Wiki erst, wenn die Datenbank bereit ist". Es
+bedeutet aber nur: **starte den Datenbank-Container zuerst.**
+
+Dazwischen liegt ein Unterschied, den man leicht uebersieht. Ein Container
+gilt fuer Docker als "gestartet", sobald das Programm darin laeuft. Bis
+PostgreSQL aber so weit ist, dass es Anfragen entgegennimmt, vergehen noch ein
+paar Sekunden — beim allerersten Start deutlich mehr, weil es dann erst seine
+Verzeichnisse anlegt.
+
+In dieser Luecke versucht Wiki.js bereits, sich zu verbinden, scheitert
+(`ECONNREFUSED`, also "niemand nimmt ab") und beendet sich. Die Zeile
+`restart: unless-stopped` startet es daraufhin neu, und beim zweiten oder
+dritten Anlauf klappt es.
+
+**Das Ergebnis war richtig, der Weg dorthin war Zufall.** Es ist dieselbe Art
+von Problem wie in Etappe 8: etwas funktioniert, aber nicht aus dem Grund, den
+man annimmt.
+
+### Entscheidung
+
+Jeder Dienst bekommt einen **Healthcheck** — ein kleines Kommando, das Docker
+in festen Abstaenden ausfuehrt, um zu fragen: "arbeitest du?". Antwortet es
+mit Erfolg, gilt der Container als `healthy`.
+
+| Dienst | Gepruefte Frage | Kommando |
+|---|---|---|
+| `db` | Nimmt PostgreSQL Verbindungen an? | `pg_isready -U postgres -d wiki` |
+| `wiki` | Antwortet Wiki.js? | `curl -fsS localhost:3000/healthz` |
+| `nginx` | Antwortet nginx? | `curl -fsS localhost/healthz` |
+
+Sichtbar wird das Ergebnis in `docker compose ps`:
+
+```
+SERVICE   STATUS
+db        Up 2 minutes (healthy)
+nginx     Up 2 minutes (healthy)
+wiki      Up 2 minutes (healthy)
+```
+
+Und `depends_on` wird auf die ausfuehrliche Schreibweise umgestellt, die sagt,
+*worauf* gewartet werden soll:
+
+```yaml
+depends_on:
+  db:
+    condition: service_healthy    # warte auf den Healthcheck
+```
+
+### Warum `pg_isready` und nicht "laeuft der Prozess?"
+
+Weil ein Programm laufen kann, ohne arbeitsfaehig zu sein. PostgreSQL
+durchlaeuft nach einem Absturz eine Wiederherstellungsphase: der Prozess ist
+da, verbraucht Rechenzeit — und nimmt trotzdem nichts an.
+
+Ein Healthcheck soll die Frage beantworten, auf die es ankommt ("kann ich den
+Dienst benutzen?"), nicht die einfachere ("existiert er?").
+
+### Warum nicht ueberall auf `healthy` gewartet wird
+
+| Wartet | Worauf | Warum |
+|---|---|---|
+| `wiki` auf `db` | `service_healthy` | Wiki.js baut beim Start sofort eine Datenbankverbindung auf. Ohne echte Bereitschaft scheitert es. |
+| `nginx` auf `wiki` | `service_started` | nginx muss beim Start nur den *Namen* `wiki` in eine Adresse aufloesen koennen. Dafuer genuegt, dass der Container existiert. |
+
+Die zweite Zeile ist eine bewusste Abwaegung. Mit `service_healthy` wuerde
+nginx erst nach gut einer Minute starten und koennte in dieser Zeit nicht
+einmal eine Fehlerseite ausliefern. **Strenger ist hier nicht besser.**
+
+### Der Lebenszeichen-Endpunkt in nginx
+
+nginx bringt keinen mit, also wurde einer gebaut — eine Adresse, die schlicht
+`ok` zurueckgibt:
+
+```nginx
+location = /healthz {
+    access_log off;
+    return 200 "ok\n";
+}
+```
+
+Dabei trat ein Problem auf, das erklaert werden muss. Der Block fuer Port 80
+enthielt bisher nur eine einzige Anweisung: leite alles auf HTTPS um.
+
+```nginx
+server {
+    listen 80;
+    return 302 https://$host$request_uri;    # galt fuer ALLES
+}
+```
+
+Diese Umleitung haette auch `/healthz` erwischt — der Healthcheck haette nie
+sein `ok` gesehen. Man koennte meinen, ein `location`-Block sei staerker und
+gewinne. Ist er aber nicht: nginx arbeitet eine Anfrage in **Phasen** ab, und
+ein `return` direkt im `server`-Block laeuft in einer **frueheren Phase** als
+die Auswahl des passenden `location`-Blocks. Es kommt also gar nicht mehr
+dazu.
+
+Loesung: Die Umleitung wandert selbst in ein `location /`. Damit stehen beide
+auf derselben Ebene, und die genauere Angabe gewinnt (`location =` bedeutet
+"genau diese Adresse").
+
+Bewusst Port 80 ohne Verschluesselung: Geprueft werden soll, ob nginx
+antwortet — nicht, ob das selbst ausgestellte Zertifikat gefaellt. Ein Check
+ueber HTTPS muesste die Zertifikatspruefung mit `curl -k` abschalten und
+pruefte dann ohnehin weniger.
+
+### Die vier Einstellungen eines Healthchecks
+
+```yaml
+healthcheck:
+  test: ["CMD-SHELL", "pg_isready -U postgres -d wiki"]
+  interval: 10s       # Abstand zwischen zwei Pruefungen
+  timeout: 5s         # ab wann eine Pruefung als gescheitert gilt
+  retries: 5          # so viele Fehlschlaege in Folge -> "unhealthy"
+  start_period: 30s   # Anlaufzeit: Fehlschlaege zaehlen hier NICHT mit
+```
+
+`start_period` wird am haeufigsten missverstanden. Es ist **kein** Intervall,
+sondern eine Schonfrist beim Start. Ohne sie waere ein langsam startender
+Dienst schon `unhealthy`, bevor er ueberhaupt eine Chance hatte.
+
+Gewaehlt: 30 s fuer `db`, 60 s fuer `wiki` (baut beim ersten Start sein
+Datenbankschema auf), 10 s fuer `nginx`.
+
+Das Pruefkommando muss **im Image vorhanden sein**. Vorher nachsehen lohnt
+sich, sonst steht der Container dauerhaft auf `unhealthy`:
+
+```bash
+docker compose exec nginx sh -c 'command -v curl wget nc'
+```
+
+Ergebnis hier: `nginx:1.27` hat `curl`, aber weder `wget` noch `nc`.
+
+### Nachgewiesen
+
+Beim Start erscheinen zwei Zeilen, die es vorher nicht gab:
+
+```
+Container webserver-db-1    Waiting     <- Compose wartet jetzt wirklich
+Container webserver-db-1    Healthy
+Container webserver-wiki-1  Starting    <- erst danach
+```
+
+Kaltstart des gesamten Stacks: alle drei Dienste nach rund 9 Sekunden gesund.
+
+### Was ein Healthcheck NICHT tut
+
+Er repariert nichts. Docker Compose startet einen Container, der `unhealthy`
+wird, **nicht** von selbst neu. Der Zustand wird nur sichtbar gemacht.
+
+Das ist ein wichtiger Unterschied zu `restart: unless-stopped`: Diese Zeile
+greift nur, wenn ein Programm tatsaechlich **endet**. Ein Dienst, der laeuft
+und trotzdem nichts Sinnvolles tut — haengender Prozess, Endlosschleife —
+wird davon gar nicht erfasst. Der Healthcheck erkennt genau diesen Fall, kann
+ihn aber nicht beheben.
+
+Automatisch neu starten wuerde erst eine Software, die Container ueberwacht
+und steuert (Kubernetes, Docker Swarm).
+
+### Offen
+
+Ein haengender Container wird also erkannt, aber nicht behandelt. Der
+naechste Schritt waere eine Ueberwachung, die Alarm schlaegt — sinnvoll erst,
+wenn der Stack auf einem Server laeuft, auf den man nicht taeglich schaut
+(siehe Kuer im Lernplan).
+

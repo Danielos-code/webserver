@@ -457,3 +457,85 @@ Dateirechte lesen: `srw-rw---- root docker`
 | `git log --oneline` | Historie kompakt |
 | `git checkout -- <datei>` | Datei auf den letzten Commit zurücksetzen |
 | `git show <commit>:<datei>` | Eine Datei aus einem alten Commit ansehen |
+
+## Healthchecks — Lebenszeichen
+
+Ein kleines Kommando, das Docker regelmäßig ausführt, um zu fragen: arbeitet
+der Dienst? Das Ergebnis erscheint in `docker compose ps` als `(healthy)`.
+
+```yaml
+healthcheck:
+  test: ["CMD-SHELL", "pg_isready -U postgres -d wiki"]
+  interval: 10s       # Abstand zwischen zwei Prüfungen
+  timeout: 5s         # ab wann eine Prüfung als gescheitert gilt
+  retries: 5          # so viele Fehlschläge in Folge → "unhealthy"
+  start_period: 30s   # Schonfrist beim Start — zählt NICHT mit
+```
+
+`start_period` wird am häufigsten missverstanden: Es ist kein Intervall,
+sondern eine Anlaufzeit. Ohne sie wäre ein langsam startender Dienst schon
+`unhealthy`, bevor er eine Chance hatte.
+
+`CMD` führt direkt aus, `CMD-SHELL` schickt es durch `/bin/sh` — nötig für
+Pipes, `&&` oder Variablen.
+
+Das Prüfkommando muss **im Image vorhanden sein**, sonst steht der Container
+dauerhaft auf `unhealthy`. Vorher nachsehen:
+
+```bash
+docker compose exec <dienst> sh -c 'command -v curl wget nc'
+```
+
+Hier gefunden: `nginx:1.27` hat `curl`, aber **kein** `wget` und **kein** `nc`.
+
+| Befehl | Zweck |
+|---|---|
+| `docker compose ps` | Spalte STATUS: `(healthy)`, `(unhealthy)`, `(health: starting)` |
+| `docker inspect <c> --format '{{.State.Health.Status}}'` | Nur der Zustand |
+| `docker inspect <c> --format '{{json .State.Health}}' \| jq` | Zustand **plus Protokoll der letzten Läufe mit Ausgabe** |
+| `docker inspect <c> --format '{{.Config.Healthcheck.Test}}'` | Was wird überhaupt geprüft? |
+
+Startreihenfolge steuern:
+
+```yaml
+depends_on:
+  db:
+    condition: service_healthy   # wartet, bis der Healthcheck grün ist
+  wiki:
+    condition: service_started   # wartet nur, bis der Container läuft
+```
+
+Der Unterschied wird beim Start sichtbar:
+
+```
+Container webserver-db-1  Waiting     <- nur bei service_healthy
+Container webserver-db-1  Healthy
+```
+
+**Wichtig:** Docker Compose startet einen `unhealthy` gewordenen Container
+**nicht** neu. Der Zustand wird sichtbar gemacht, nicht behoben.
+`restart: unless-stopped` greift nur, wenn ein Programm tatsächlich *endet* —
+ein hängender Prozess wird davon nicht erfasst.
+
+## Logs lesen
+
+| Befehl | Zweck |
+|---|---|
+| `docker compose logs <dienst>` | Alles |
+| `docker compose logs --tail 20 <dienst>` | Nur das Ende — meist das Interessante |
+| `docker compose logs -f <dienst>` | Mitlaufen lassen (Abbruch mit Strg+C) |
+| `docker compose logs --since 10m` | Letzte zehn Minuten |
+| `docker compose logs -t` | Mit Zeitstempeln |
+| `docker compose logs \| grep -iE 'error\|emerg\|fatal'` | Gezielt nach Fehlern |
+
+Bei einer Neustartschleife (`Restarting (1) 3 seconds ago`) steht die Ursache
+immer **direkt vor** dem Neustart. `--tail` zeigt sie, ohne alle vorherigen
+Durchläufe mitzulesen.
+
+Meldungsstufen bei nginx:
+
+| Stufe | Bedeutet |
+|---|---|
+| `[emerg]` | Start wird abgebrochen — hier liegt die Ursache einer Neustartschleife |
+| `[error]` | Eine einzelne Anfrage ist gescheitert, nginx läuft weiter |
+| `[warn]` | Hinweis, kein Fehler |
