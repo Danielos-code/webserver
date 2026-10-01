@@ -37,6 +37,119 @@ handelt und der Benutzer ohnehin in der Gruppe `sudo` ist. Auf einem
 produktiven Server wäre diese Gruppe nicht großzügig zu vergeben; dort wäre
 Rootless Docker die naheliegende Wahl.
 
+### Nachgewiesen — nachgetragen in Etappe 9
+
+Der Absatz oben war bis dahin eine Einschätzung. Ausgeführt am 29.09.2026 als
+`admini`, ohne `sudo`:
+
+```
+$ docker run --rm -v /:/host:ro alpine ls /host/home
+admini
+```
+
+`-v /:/host:ro` hängt das **komplette Wurzelverzeichnis des Hosts** in den
+Container, der Prozess darin läuft als Nummer 0 und darf dort lesen. Das `:ro`
+war eine freiwillige Selbstbeschränkung auf „nur lesen"; ohne diese zwei
+Zeichen wäre der Zugriff schreibend gewesen — auf jede Datei des Systems,
+einschließlich derjenigen, die festlegen, wer sich anmelden und wer `sudo`
+benutzen darf.
+
+Kein `sudo`, kein Passwort, keine Sicherheitslücke. Nur die Erlaubnis,
+überhaupt Container starten zu dürfen.
+
+Am greifbarsten wird es am Zertifikatsschlüssel aus Etappe 5a: `wiki.key` hat
+die Rechte 600 und ist damit gegen andere **Benutzer** gut geschützt. Gegen
+jemanden, der **Container starten** darf, schützt er gar nichts — der hängt
+das Verzeichnis einfach ein.
+
+Damit ist „entspricht praktisch passwortlosem root-Zugriff" keine Einschätzung
+mehr, sondern ein Befund.
+
+### Das Muster dahinter
+
+Beim Nachgehen fiel auf, dass zwei scheinbar unverwandte Dinge dieselbe Form
+haben:
+
+| Beobachtung | Was wirklich passiert |
+|---|---|
+| Ein Container darf `/` des Hosts einhängen | Nicht *du* hängst es ein. Du bittest `dockerd`, und der läuft als root |
+| Das Wiki lauscht auf Port 80 und 443 | Nicht *du* belegst die Ports. `docker-proxy` tut es, als root |
+
+Nachgemessen, wer die Ports tatsächlich hält:
+
+```
+$ ps -eo user,args | grep docker-proxy
+root  /usr/bin/docker-proxy -proto tcp -host-ip 0.0.0.0 -host-port 80 ...
+root  /usr/bin/docker-proxy -proto tcp -host-ip 0.0.0.0 -host-port 443 ...
+```
+
+Und was passiert, wenn man es selbst versucht:
+
+```
+Als admini (Nummer 1000), ohne sudo:
+  Port 80    -> Permission denied
+  Port 443   -> Permission denied
+  Port 8080  -> geht
+```
+
+Die Ports 1 bis 1023 sind weltweit fest vergeben (80 = Web, 443 = Web
+verschlüsselt, 22 = SSH, 25 = Mail). Linux reserviert sie deshalb dem
+Systemverwalter: Könnte jeder Benutzer Port 80 belegen, könnte auf einem
+Rechner mit mehreren Benutzern irgendwer den Webserver der Maschine spielen.
+
+**Die Sperre war also immer da.** Sie ist nur nie aufgefallen, weil stets ein
+root-Dienst dazwischenstand und nicht nachgefragt hat.
+
+Das ist dasselbe Muster wie beim Zertifikatsschlüssel in Etappe 9
+(Troubleshooting #5): Die Datei war für nginx immer gesperrt — gemerkt hat man
+es erst, als root die Erlaubnis zum Übergehen weggenommen wurde.
+
+### Was Rootless Docker ändern würde — und was es kostet
+
+Bei Rootless läuft nicht mehr `dockerd` als root, sondern als `admini`. Ein
+Dienst kann nichts erlauben, was er selbst nicht darf.
+
+Dass im Container trotzdem root sein kann, leistet ein weiterer Namespace —
+einer für Benutzernummern. Er rechnet sie um, und wofür, steht auf dieser
+Maschine bereits fest:
+
+```
+$ cat /etc/subuid
+admini:100000:65536      # admini darf die Nummern 100000 bis 165535 benutzen
+```
+
+| Im Container | In Wirklichkeit auf dem Host |
+|---|---|
+| `0` (root) | `1000` (admini) |
+| `101` (nginx-Arbeitsprozess) | `100100` |
+
+Der Bruchtest oben liefe danach **weiterhin durch** — der Container-root ist
+dann aber tatsächlich `admini`, und dessen eigene Dateien durfte er schon
+vorher lesen. Es kommt nichts hinzu. Was wegfiele, ist alles darüber hinaus:
+fremde Benutzerverzeichnisse, Systemkonfiguration, Anmeldedaten.
+
+Der Schaden wird also von „das ganze System" auf „das, was der Benutzer
+ohnehin konnte" begrenzt.
+
+Der Preis, für diese Maschine konkret:
+
+| | |
+|---|---|
+| Ports 80 und 443 | Gehen nicht ohne Weiteres — die Sperre gilt auf dem Host, und dort ist man kein root mehr. Entweder `setcap` auf `rootlesskit`, oder die Kernelregel systemweit senken, oder auf 8080/8443 ausweichen und Etappe 5a teilweise zurückdrehen |
+| Netzwerk | Läuft über ein Hilfsprogramm im Benutzermodus statt im Kernel, also langsamer |
+| Bilderspeicher | Ein eigener, getrennt vom bisherigen — die Images müssten erneut dorthin |
+
+### Entscheidung dazu — Stand Etappe 9
+
+Es bleibt bei der Gruppe `docker`. Rootless löst ein Problem, das diese
+Maschine nicht hat: Sie hat genau einen Benutzer, ist eine VM und steht nicht
+am Netz.
+
+Der richtige Zeitpunkt ist der eigene Server aus der Kür. Dort ist es keine
+Übung, sondern eine echte Entscheidung — und die Voraussetzungen stehen
+schon (`/etc/subuid` gesetzt, `dockerd-rootless-setuptool.sh` vorhanden; es
+fehlen nur die Pakete `uidmap` und `slirp4netns`).
+
 ---
 
 ## E2 — Datenbankdaten liegen in einem Named Volume
@@ -858,7 +971,8 @@ dem die **Sicht** beschnitten wurde. Diese Beschraenkungen heissen
 Getrennt ist die Sicht, nicht die Maschine. Deshalb gilt die Benutzernummer
 ueber die Containergrenze hinweg, und deshalb ist die Trennung duenner, als
 sie aussieht. Wer dem Docker-Daemon Befehle geben darf, kann sie aufheben
-(`-v /:/host`, `--pid=host`, `--privileged`) — siehe E1.
+(`-v /:/host`, `--pid=host`, `--privileged`). In E1 ist das nicht nur
+beschrieben, sondern ausgefuehrt und belegt.
 
 ### Vorwissen: root ist ein Buendel, kein Schalter
 

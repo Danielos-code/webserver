@@ -577,7 +577,29 @@ beschnitten wurde. Diese Beschränkungen heißen *Namespaces*.
 Getrennt ist die Sicht, nicht die Maschine. Und die Trennung lässt sich
 aufheben: `-v /:/host` reicht das Dateisystem des Hosts hinein, `--pid=host`
 dessen Prozesse, `--privileged` hebt praktisch alles auf. Deshalb ist die
-Mitgliedschaft in der Gruppe `docker` gleichbedeutend mit root — siehe E1.
+Mitgliedschaft in der Gruppe `docker` gleichbedeutend mit root — in E1 nicht
+nur beschrieben, sondern ausgeführt und belegt.
+
+## Wer hält eigentlich einen Port?
+
+| Befehl | Zweck |
+|---|---|
+| `ss -tlnp` | Alle lauschenden Ports. Den Prozessnamen zeigt es nur für eigene Prozesse |
+| `ps -eo user,args \| grep docker-proxy` | Welcher Benutzer hält die von Docker veröffentlichten Ports |
+| `cat /proc/sys/net/ipv4/ip_unprivileged_port_start` | Ab welcher Nummer darf ein Nicht-Root lauschen |
+
+Die Ports 1 bis 1023 sind weltweit fest vergeben (80 Web, 443 Web
+verschlüsselt, 22 SSH, 25 Mail) und deshalb dem Systemverwalter vorbehalten.
+Bei `docker compose up` belegt sie nicht der eigene Benutzer, sondern
+`docker-proxy` als root:
+
+```
+$ ps -eo user,args | grep docker-proxy
+root  /usr/bin/docker-proxy ... -host-port 80 ...
+```
+
+Das fällt im Alltag nie auf — erst wenn der root-Dienst dazwischen wegfällt,
+etwa bei Rootless Docker. Siehe E1.
 
 ## Healthchecks — Lebenszeichen
 
