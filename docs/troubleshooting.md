@@ -121,7 +121,7 @@ NO_PROXY="localhost,127.0.0.1,::1,.local"
 
 Beide Schreibweisen, weil es keinen Standard gibt und Programme
 unterschiedlich nachsehen. Wirksam erst nach erneuter Anmeldung (siehe #1) —
-fuer die laufende Shell genuegt `export`.
+für die laufende Shell genügt `export`.
 
 Firefox nutzt unter Ubuntu die Systemeinstellungen und braucht denselben
 Ausnahmeeintrag in den Netzwerkeinstellungen.
@@ -156,7 +156,7 @@ angesehen, die zweite Zeile lautete `-- PostgreSQL database dump`.
 
 ### Diagnose
 
-Die fragliche Pruefzeile lautete:
+Die fragliche Prüfzeile lautete:
 
 ```bash
 if ! zcat "$ZIEL" | head -5 | grep -q "PostgreSQL database dump"; then
@@ -173,39 +173,39 @@ ohne pipefail:    0
 
 ### Ursache
 
-`head -5` hat nach fuenf Zeilen genug und schliesst die Leitung. `zcat`
+`head -5` hat nach fünf Zeilen genug und schließt die Leitung. `zcat`
 schreibt weiter, findet die Leitung geschlossen vor und wird mit `SIGPIPE`
-beendet — Exit-Status 141. Das ist normales, unauffaelliges Verhalten.
+beendet — Exit-Status 141. Das ist normales, unauffälliges Verhalten.
 
 `set -o pipefail` wertet jedoch jede Pipe als gescheitert, sobald *irgendein*
-Glied ungleich 0 endet. Die Pruefung schlug daher immer fehl, und das Skript
-loeschte pflichtbewusst eine einwandfreie Sicherung.
+Glied ungleich 0 endet. Die Prüfung schlug daher immer fehl, und das Skript
+löschte pflichtbewusst eine einwandfreie Sicherung.
 
 Das Skript hat sich korrekt verhalten: Im Zweifel lieber keine Sicherung als
 eine vermeintlich gute.
 
 ### Lösung
 
-Ein Werkzeug verwenden, das die Eingabe vollstaendig liest und die Leitung
-nicht vorzeitig schliesst:
+Ein Werkzeug verwenden, das die Eingabe vollständig liest und die Leitung
+nicht vorzeitig schließt:
 
 ```bash
 if ! zcat "$ZIEL" | grep -c "PostgreSQL database dump" >/dev/null; then
 ```
 
-`grep -c` zaehlt Treffer und liest dafuer bis zum Ende. Kein SIGPIPE.
-(`grep -q` waere dasselbe Problem: es beendet sich beim ersten Treffer.)
+`grep -c` zählt Treffer und liest dafür bis zum Ende. Kein SIGPIPE.
+(`grep -q` wäre dasselbe Problem: es beendet sich beim ersten Treffer.)
 
 ### Lehre daraus
 
 `set -o pipefail` ist richtig und sollte in jedem Skript stehen — aber es
-aendert die Bedeutung von Pipes, in denen ein Glied absichtlich frueh
-aufhoert zu lesen (`head`, `grep -q`, `tail -n`). Exit-Status 141 in einer
+ändert die Bedeutung von Pipes, in denen ein Glied absichtlich früh
+aufhört zu lesen (`head`, `grep -q`, `tail -n`). Exit-Status 141 in einer
 Pipe ist fast immer SIGPIPE und kein echter Fehler.
 
-Allgemeiner: Eine Schutzmassnahme kann selbst zur Fehlerquelle werden. Wenn
-eine Pruefung fehlschlaegt, ist die erste Frage nicht nur "ist der Inhalt
-kaputt?", sondern auch "misst die Pruefung ueberhaupt das, was sie messen
+Allgemeiner: Eine Schutzmaßnahme kann selbst zur Fehlerquelle werden. Wenn
+eine Prüfung fehlschlägt, ist die erste Frage nicht nur "ist der Inhalt
+kaputt?", sondern auch "misst die Prüfung überhaupt das, was sie messen
 soll?".
 
 ---
@@ -225,14 +225,14 @@ Auf dem zweiten Rechner lieferte der Browser `502 Bad Gateway`. Im Log:
 [MASTER] warn: Will retry in 3 seconds... [Attempt 1 of 10]
 ```
 
-Auf der urspruenglichen Maschine lief derselbe Stand einwandfrei.
+Auf der ursprünglichen Maschine lief derselbe Stand einwandfrei.
 
 ### Diagnose
 
-`3D000` ist der SQLSTATE-Code von PostgreSQL fuer `invalid_catalog_name`: die
+`3D000` ist der SQLSTATE-Code von PostgreSQL für `invalid_catalog_name`: die
 angeforderte Datenbank existiert nicht.
 
-Abgrenzung zu aehnlichen Faellen:
+Abgrenzung zu ähnlichen Fällen:
 
 | Meldung | Bedeutung |
 |---|---|
@@ -251,11 +251,11 @@ CREATE DATABASE wiki;
 ```
 
 Dieser Schritt stand weder in der Compose-Datei noch in der README. Auf der
-urspruenglichen Maschine existierte die Datenbank seitdem einfach weiter, und
+ursprünglichen Maschine existierte die Datenbank seitdem einfach weiter, und
 es fiel nicht auf, dass sie nicht durch das Repository entsteht.
 
 Ein Lehrbuchfall von "funktioniert auf meinem Rechner": nicht weil die Maschine
-besonders waere, sondern weil dort einmal jemand etwas getan hat, das nirgends
+besonders wäre, sondern weil dort einmal jemand etwas getan hat, das nirgends
 festgehalten ist.
 
 ### Lösung
@@ -269,7 +269,7 @@ Namen nennt:
       POSTGRES_DB: wiki
 ```
 
-**Einschraenkung:** Das wirkt ausschliesslich bei einem **leeren** Volume. Ist
+**Einschränkung:** Das wirkt ausschließlich bei einem **leeren** Volume. Ist
 die Datenbank bereits initialisiert, wird die Variable ignoriert. Auf einem
 Rechner, auf dem der Stack schon einmal lief, muss das Volume geleert oder die
 Datenbank von Hand angelegt werden:
@@ -281,16 +281,16 @@ docker compose up -d
 
 ### Lehre daraus
 
-Jeder Handgriff, der einmalig beim Einrichten noetig war und nirgends
-festgehalten wurde, ist eine Zeitbombe. Er faellt nicht auf, solange dieselbe
-Maschine weiterlaeuft — und schlaegt beim Umzug zu, oft Monate spaeter und ohne
+Jeder Handgriff, der einmalig beim Einrichten nötig war und nirgends
+festgehalten wurde, ist eine Zeitbombe. Er fällt nicht auf, solange dieselbe
+Maschine weiterläuft — und schlägt beim Umzug zu, oft Monate später und ohne
 erkennbaren Zusammenhang.
 
-Ein zweiter Rechner ist der einzige ehrliche Test dafuer. Er hat kein
-Gedaechtnis und keine Nachsicht.
+Ein zweiter Rechner ist der einzige ehrliche Test dafür. Er hat kein
+Gedächtnis und keine Nachsicht.
 
-Fehlercodes lohnen sich uebrigens: `3D000` hat die Suche sofort auf "Datenbank
-existiert nicht" eingegrenzt, waehrend die Meldung selbst
+Fehlercodes lohnen sich übrigens: `3D000` hat die Suche sofort auf "Datenbank
+existiert nicht" eingegrenzt, während die Meldung selbst
 (`undefined:undefined`) nichts hergab.
 
 ---
@@ -298,7 +298,7 @@ existiert nicht" eingegrenzt, waehrend die Meldung selbst
 
 ### Symptom
 
-Nach dem Haerten in Etappe 9 (`cap_drop: ALL` in der Compose-Datei) laufen
+Nach dem Härten in Etappe 9 (`cap_drop: ALL` in der Compose-Datei) laufen
 Datenbank und Wiki normal, nginx aber nicht:
 
 ```
@@ -309,12 +309,12 @@ wiki      Up About a minute (healthy)
 ```
 
 Verwirrend war: Vorher lief derselbe Container mit **derselben** Konfiguration
-und **denselben** Dateien monatelang fehlerfrei. Geaendert wurden nur Rechte.
+und **denselben** Dateien monatelang fehlerfrei. Geändert wurden nur Rechte.
 
 ### Diagnose
 
 Bei einer Neustartschleife steht die Ursache immer direkt vor dem Neustart.
-`--tail` zeigt nur das Ende, ohne alle vorherigen Durchlaeufe:
+`--tail` zeigt nur das Ende, ohne alle vorherigen Durchläufe:
 
 ```bash
 docker compose logs --tail 15 nginx
@@ -325,10 +325,10 @@ docker compose logs --tail 15 nginx
   ... Permission denied:calling fopen(/etc/nginx/certs/wiki.key, r)
 ```
 
-`fopen` heisst "Datei oeffnen", `r` steht fuer lesend. Also **kein**
+`fopen` heißt "Datei öffnen", `r` steht für lesend. Also **kein**
 TLS-Problem, sondern ein Rechteproblem: nginx darf die Datei nicht lesen.
 
-Die beiden naechsten Fragen sind damit klar — wem gehoert die Datei, und wer
+Die beiden nächsten Fragen sind damit klar — wem gehört die Datei, und wer
 will sie lesen?
 
 ```bash
@@ -345,58 +345,58 @@ root  nginx: master process                <- Leser ist Nummer 0
 
 Zum Lesen der Zeile `-rw-------`, auch "600" genannt: Sie besteht aus drei
 Dreiergruppen — Rechte des Besitzers, der Gruppe, aller anderen. Hier also
-`rw-` fuer den Besitzer, `---` fuer die Gruppe, `---` fuer alle anderen.
+`rw-` für den Besitzer, `---` für die Gruppe, `---` für alle anderen.
 **Nur der Besitzer darf lesen und schreiben, sonst niemand.**
 
-Besitzer ist Nummer **1000** (der Benutzer auf dem Host). nginx laeuft als
-Nummer **0**. Null ist nicht Tausend — und "alle anderen" duerfen nichts.
+Besitzer ist Nummer **1000** (der Benutzer auf dem Host). nginx läuft als
+Nummer **0**. Null ist nicht Tausend — und "alle anderen" dürfen nichts.
 
-**Die Datei war fuer nginx also immer schon gesperrt.** Es ist nur nie
+**Die Datei war für nginx also immer schon gesperrt.** Es ist nur nie
 aufgefallen.
 
 ### Ursache
 
-Weil Linux die Nummer 0 ("root") die Rechtepruefung des Dateisystems
-ueberspringen laesst. Das ist aber **keine Eigenschaft der Null**, sondern eine
+Weil Linux die Nummer 0 ("root") die Rechteprüfung des Dateisystems
+überspringen lässt. Das ist aber **keine Eigenschaft der Null**, sondern eine
 einzeln abschaltbare Erlaubnis des Kernels — eine von rund 40, die
-*Capabilities* heissen. Diese hier heisst `CAP_DAC_OVERRIDE`.
+*Capabilities* heißen. Diese hier heißt `CAP_DAC_OVERRIDE`.
 
-> DAC steht fuer *Discretionary Access Control* und bezeichnet das klassische
-> Rechtemodell mit Besitzer, Gruppe und `rwx`. `DAC_OVERRIDE` heisst also
-> woertlich: "darf dieses Modell uebergehen".
+> DAC steht für *Discretionary Access Control* und bezeichnet das klassische
+> Rechtemodell mit Besitzer, Gruppe und `rwx`. `DAC_OVERRIDE` heißt also
+> wörtlich: "darf dieses Modell übergehen".
 
 `cap_drop: ALL` nimmt alle 40 weg, diese eingeschlossen. Damit steht root vor
 der Datei wie jeder andere Benutzer auch.
 
-Dasselbe Muster erklaert auch die drei Fehler, die beim schrittweisen
-Zurueckgeben vorher aufgetreten waren. Jede Meldung nennt den abgelehnten
-Kernel-Befehl und damit die fehlende Faehigkeit:
+Dasselbe Muster erklärt auch die drei Fehler, die beim schrittweisen
+Zurückgeben vorher aufgetreten waren. Jede Meldung nennt den abgelehnten
+Kernel-Befehl und damit die fehlende Fähigkeit:
 
-| Meldung | Fehlende Faehigkeit |
+| Meldung | Fehlende Fähigkeit |
 |---|---|
-| `chown("/var/cache/nginx/client_temp", 101) failed` | `CHOWN` — Besitzer aendern |
+| `chown("/var/cache/nginx/client_temp", 101) failed` | `CHOWN` — Besitzer ändern |
 | `setgid(101) failed` | `SETGID` — Gruppennummer wechseln |
 | `setuid(101) failed` | `SETUID` — Benutzernummer wechseln |
 | `cannot load certificate key ... Permission denied` | `DAC_READ_SEARCH` — fremde Datei lesen |
 
-### Loesung
+### Lösung
 
-Nicht `DAC_OVERRIDE` zurueckgeben, sondern die **schwaechere** Variante
+Nicht `DAC_OVERRIDE` zurückgeben, sondern die **schwächere** Variante
 `DAC_READ_SEARCH`. Der Unterschied:
 
-| Faehigkeit | Erlaubt |
+| Fähigkeit | Erlaubt |
 |---|---|
 | `DAC_OVERRIDE` | fremde Dateien lesen **und schreiben** |
 | `DAC_READ_SEARCH` | fremde Dateien nur **lesen** |
 
-nginx muss den Schluessel nur einlesen. Beide Varianten wurden ausprobiert,
-beide funktionieren — also die schwaechere nehmen.
+nginx muss den Schlüssel nur einlesen. Beide Varianten wurden ausprobiert,
+beide funktionieren — also die schwächere nehmen.
 
 ```yaml
 cap_drop:
   - ALL
 cap_add:
-  - DAC_READ_SEARCH   # wiki.key hat Rechte 600 und gehoert Nummer 1000
+  - DAC_READ_SEARCH   # wiki.key hat Rechte 600 und gehört Nummer 1000
   - CHOWN             # Cache- und Log-Verzeichnis einrichten
   - SETUID            # Arbeitsprozesse herunterstufen
   - SETGID
@@ -405,33 +405,116 @@ cap_add:
 
 Danach startet nginx und liefert HTTPS mit Statuscode 200.
 
-### Die andere moegliche Loesung, und warum nicht
+### Die andere mögliche Lösung, und warum nicht
 
-Statt root eine Erlaubnis zurueckzugeben, koennte man **die Datei** aendern:
-gehoert sie Nummer 0, genuegen die Rechte 600 ohne jede Ausnahme.
+Statt root eine Erlaubnis zurückzugeben, könnte man **die Datei** ändern:
+gehört sie Nummer 0, genügen die Rechte 600 ohne jede Ausnahme.
 
 ```bash
 sudo chown 0:0 nginx/certs/wiki.key
 ```
 
-Verworfen, weil dann das Erzeugungsskript `sudo` braeuchte und auf jeder neuen
-Maschine daran gedacht werden muesste. Genau die Art undokumentierter
+Verworfen, weil dann das Erzeugungsskript `sudo` bräuchte und auf jeder neuen
+Maschine daran gedacht werden müsste. Genau die Art undokumentierter
 Handgriff, die in Etappe 8 zum Problem wurde.
 
 ### Lehre daraus
 
-**Root ist kein Schalter, sondern ein Buendel.** Die Nummer 0 bedeutet fuer
+**Root ist kein Schalter, sondern ein Bündel.** Die Nummer 0 bedeutet für
 sich genommen wenig; die Macht steckt in rund 40 einzelnen Erlaubnissen, die
-der Kernel getrennt vergibt. Nimmt man sie weg, bleibt ein root uebrig, der
+der Kernel getrennt vergibt. Nimmt man sie weg, bleibt ein root übrig, der
 fast nichts mehr darf.
 
-**Haertung deckt stille Abhaengigkeiten auf.** Dass nginx darauf angewiesen
-war, Dateirechte uebergehen zu duerfen, wusste vorher niemand — es hat nur nie
-gestoert. Rechte wegzunehmen ist deshalb nicht nur eine
-Sicherheitsmassnahme, sondern zeigt ueberhaupt erst, was ein Dienst wirklich
+**Härtung deckt stille Abhängigkeiten auf.** Dass nginx darauf angewiesen
+war, Dateirechte übergehen zu dürfen, wusste vorher niemand — es hat nur nie
+gestört. Rechte wegzunehmen ist deshalb nicht nur eine
+Sicherheitsmaßnahme, sondern zeigt überhaupt erst, was ein Dienst wirklich
 tut.
 
-**Und ein Vorgehen, das sich bewaehrt hat:** erst alles wegnehmen, dann
-einzeln zurueckgeben, bis es laeuft. Man muss nichts nachschlagen — die
+**Und ein Vorgehen, das sich bewährt hat:** erst alles wegnehmen, dann
+einzeln zurückgeben, bis es läuft. Man muss nichts nachschlagen — die
 Fehlermeldung nennt jedes Mal den abgelehnten Kernel-Befehl und damit die
-fehlende Faehigkeit.
+fehlende Fähigkeit.
+
+---
+
+## #6 — Konfiguration zurückgesetzt, nginx neu geladen, die alte gilt trotzdem
+
+**Etappe:** 10 (beim Rückbau von Bruchtest 5b) · **System:** Ubuntu 24.04
+
+### Symptom
+
+Eine vorübergehende Änderung an `nginx/default.conf` sollte zurückgenommen
+werden:
+
+```bash
+git checkout -- nginx/default.conf
+docker compose exec nginx nginx -t        # successful
+docker compose exec nginx nginx -s reload
+```
+
+Auf dem Host war die Datei wieder sauber, `git status` zeigte keine Änderung.
+Der laufende nginx enthielt die entfernten Zeilen aber weiterhin:
+
+```
+$ docker compose exec nginx nginx -T | grep -c bruch
+4
+```
+
+### Diagnose
+
+Linux kennt eine Datei nicht unter ihrem Namen, sondern unter einer internen
+Nummer (*Inode*). Der Name ist nur ein Wegweiser auf diese Nummer. Vergleich
+Host gegen Container:
+
+```
+Host:      397260  0 x bruch
+Container: 407224  4 x bruch
+```
+
+Zwei verschiedene Dateien unter demselben Namen.
+
+### Ursache
+
+`nginx/default.conf` ist als **einzelne Datei** in den Container gereicht
+(Bind Mount). Docker hängt dabei beim Start die Datei ein, auf die der Name
+gerade zeigt, also eine bestimmte Nummer.
+
+`git checkout` schreibt die alte Fassung nicht in die vorhandene Datei hinein.
+Es legt eine neue Datei an und biegt den Namen auf sie um. Der Container hält
+weiter die alte Nummer fest und bekommt davon nichts mit. `nginx -s reload`
+liest dann gewissenhaft die alte Datei neu ein.
+
+Das Einbauen der Änderung hatte dagegen funktioniert. Es lief über ein kleines
+Python-Skript, und das schreibt in die vorhandene Datei hinein. Gemessen in
+einer Wegwerfkopie: Ein zweiter Name (harter Link) hält die alte Datei fest,
+danach wird verglichen, ob der Name noch auf sie zeigt.
+
+| Werkzeug | Ergebnis |
+|---|---|
+| `git checkout -- datei` | legt eine **neue** Datei an |
+| `sed -i` | legt eine **neue** Datei an |
+| Python `open(p, 'w').write(...)` | schreibt in **dieselbe** Datei |
+
+Editoren wurden nicht gemessen. Wer mit einem Editor arbeitet, prüft im
+Zweifel selbst mit `stat -c %i datei` vor und nach dem Speichern.
+
+### Lösung
+
+Container neu starten. Dabei wird der Bind Mount neu aufgelöst:
+
+```bash
+docker compose restart nginx
+docker compose exec nginx nginx -T | grep -c bruch    # 0
+```
+
+Dauerhaft vermeiden ließe es sich, indem man das **Verzeichnis** statt der
+einzelnen Datei einhängt. Ein Verzeichnis behält seine Nummer, die Dateien
+darin dürfen wechseln. Nicht umgesetzt, weil es im Alltag selten auftritt und
+`restart` es zuverlässig behebt.
+
+### Lehre daraus
+
+`nginx -t` und `reload` prüfen, was der Container *sieht*, nicht was auf dem
+Host liegt. Nach einer Änderung über einen Bind Mount ist die Gegenprobe
+`nginx -T` im Container, nicht `cat` auf dem Host.

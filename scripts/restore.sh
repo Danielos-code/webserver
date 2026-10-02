@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #
-# Spielt eine Sicherung der Wiki-Datenbank zurueck.
+# Spielt eine Sicherung der Wiki-Datenbank zurück.
 #
 # Aufruf:  ./scripts/restore.sh backup/wiki-2026-09-21_100911.sql.gz
 #          ./scripts/restore.sh            (zeigt vorhandene Sicherungen)
 #
-# ACHTUNG: Der aktuelle Datenbankinhalt wird dabei vollstaendig ersetzt.
+# ACHTUNG: Der aktuelle Datenbankinhalt wird dabei vollständig ersetzt.
 
 set -euo pipefail
 
@@ -37,7 +37,7 @@ if ! gzip -t "$DATEI" 2>/dev/null; then
     exit 1
 fi
 
-# Sicherheitsabfrage. Diese Aktion ist nicht rueckgaengig zu machen.
+# Sicherheitsabfrage. Diese Aktion ist nicht rückgängig zu machen.
 echo "Zurueckspielen: $DATEI"
 echo
 echo "Der aktuelle Inhalt der Datenbank 'wiki' wird dabei GELOESCHT"
@@ -49,7 +49,7 @@ if [ "$ANTWORT" != "ja" ]; then
     exit 0
 fi
 
-# Sicherheitsnetz: vor dem Ueberschreiben noch schnell den Ist-Zustand sichern.
+# Sicherheitsnetz: vor dem Überschreiben noch schnell den Ist-Zustand sichern.
 echo
 echo "Sichere vorsichtshalber den aktuellen Stand..."
 "$PROJEKT_DIR/scripts/backup.sh"

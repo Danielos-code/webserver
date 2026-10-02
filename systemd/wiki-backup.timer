@@ -1,15 +1,15 @@
-# Loest wiki-backup.service taeglich aus.
+# Löst wiki-backup.service täglich aus.
 
 [Unit]
 Description=Taeglich die Wiki-Datenbank sichern
 
 [Timer]
-# Taeglich um Mitternacht.
+# Täglich um Mitternacht.
 OnCalendar=daily
 
-# Entscheidend fuer eine VM, die nicht durchlaeuft: war der Rechner zum
-# Zeitpunkt aus, wird der Lauf beim naechsten Start nachgeholt. Ohne diese
-# Zeile faellt jedes Backup aus, das in eine Ausschaltzeit faellt.
+# Entscheidend für eine VM, die nicht durchläuft: war der Rechner zum
+# Zeitpunkt aus, wird der Lauf beim nächsten Start nachgeholt. Ohne diese
+# Zeile fällt jedes Backup aus, das in eine Ausschaltzeit fällt.
 Persistent=true
 
 # Streut den Start um bis zu 15 Minuten, damit nicht alle Timer gleichzeitig

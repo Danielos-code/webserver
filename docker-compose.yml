@@ -15,15 +15,15 @@ services:
       - wiki-db-data:/var/lib/postgresql
     restart: unless-stopped
 
-    # Lebenszeichen. Docker fuehrt dieses Kommando regelmaessig aus und
+    # Lebenszeichen. Docker führt dieses Kommando regelmäßig aus und
     # zeigt das Ergebnis in "docker compose ps" als (healthy) an.
     #
     # pg_isready fragt: nimmst du Verbindungen an? Das ist mehr als
-    # "laeuft der Prozess" — nach einem Absturz laeuft PostgreSQL eine
+    # "läuft der Prozess" — nach einem Absturz läuft PostgreSQL eine
     # Weile, ohne etwas anzunehmen.
     #
     # start_period ist kein Intervall, sondern eine Schonfrist beim
-    # Start: Fehlschlaege zaehlen darin nicht mit. Beim allerersten Mal
+    # Start: Fehlschläge zählen darin nicht mit. Beim allerersten Mal
     # legt PostgreSQL erst sein Datenverzeichnis an.
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d wiki"]
@@ -32,16 +32,16 @@ services:
       retries: 5
       start_period: 30s
 
-    # Verhindert, dass ein Prozess spaeter mehr Rechte bekommt, als er
+    # Verhindert, dass ein Prozess später mehr Rechte bekommt, als er
     # beim Start hatte. Linux kennt Programme, die absichtlich mit den
-    # Rechten ihres Besitzers laufen ("setuid", z.B. passwd) — ueber die
+    # Rechten ihres Besitzers laufen ("setuid", z.B. passwd) — über die
     # laufen viele Rechteausweitungen. Dieser Schalter macht sie
     # wirkungslos. Eine Zeile, kein Nachteil.
     #
-    # Die Faehigkeiten (siehe nginx unten) bleiben bei db unangetastet:
-    # Der PostgreSQL-Prozess selbst laeuft ohnehin nicht als root, aber
+    # Die Fähigkeiten (siehe nginx unten) bleiben bei db unangetastet:
+    # Der PostgreSQL-Prozess selbst läuft ohnehin nicht als root, aber
     # das Startskript des Images richtet als root Verzeichnisse ein und
-    # scheitert ohne diese Rechte. Begruendung in docs/entscheidungen.md,
+    # scheitert ohne diese Rechte. Begründung in docs/entscheidungen.md,
     # Abschnitt E13.
     security_opt:
       - no-new-privileges:true
@@ -51,8 +51,8 @@ services:
 
     # Vorher stand hier nur "- db". Das liest sich wie "warte auf die
     # Datenbank", bedeutet aber nur "starte sie zuerst". Zwischen
-    # "Container laeuft" und "PostgreSQL nimmt Verbindungen an" liegen
-    # aber ein paar Sekunden — und in dieser Luecke scheitert Wiki.js mit
+    # "Container läuft" und "PostgreSQL nimmt Verbindungen an" liegen
+    # aber ein paar Sekunden — und in dieser Lücke scheitert Wiki.js mit
     # ECONNREFUSED ("niemand nimmt ab") und startet sich neu.
     #
     # Es hat funktioniert, aber durch Zufall. Mit service_healthy wartet
@@ -69,7 +69,7 @@ services:
       DB_NAME: wiki
     restart: unless-stopped
 
-    # Wiki.js bringt einen eigenen Endpunkt dafuer mit.
+    # Wiki.js bringt einen eigenen Endpunkt dafür mit.
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:3000/healthz"]
       interval: 15s
@@ -77,7 +77,7 @@ services:
       retries: 5
       start_period: 60s
 
-    # Wiki.js laeuft laut Image schon als Benutzer "node" und nicht als
+    # Wiki.js läuft laut Image schon als Benutzer "node" und nicht als
     # root. Es braucht keine der rund 40 Sonderrechte des Kernels — also
     # alle wegnehmen. Kontrolle:
     #   docker compose exec wiki grep CapEff /proc/1/status   -> 0
@@ -89,12 +89,12 @@ services:
   nginx:
     image: nginx:1.27
 
-    # Hier genuegt service_started — anders als oben bei wiki. nginx muss
-    # beim Start nur den Namen "wiki" in eine Adresse aufloesen koennen,
-    # und dafuer reicht es, dass der Container existiert.
+    # Hier genügt service_started — anders als oben bei wiki. nginx muss
+    # beim Start nur den Namen "wiki" in eine Adresse auflösen können,
+    # und dafür reicht es, dass der Container existiert.
     #
-    # Mit service_healthy waere nginx erst nach gut einer Minute da und
-    # koennte in dieser Zeit nicht einmal eine Fehlerseite ausliefern.
+    # Mit service_healthy wäre nginx erst nach gut einer Minute da und
+    # könnte in dieser Zeit nicht einmal eine Fehlerseite ausliefern.
     # Strenger ist hier also nicht besser.
     depends_on:
       wiki:
@@ -104,15 +104,15 @@ services:
       - "443:443"
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-      # Zertifikat und privater Schluessel. Nicht im Repository —
+      # Zertifikat und privater Schlüssel. Nicht im Repository —
       # vorher einmalig ./scripts/zertifikat-erstellen.sh aufrufen.
       - ./nginx/certs:/etc/nginx/certs:ro
     restart: unless-stopped
 
     # Fragt die Adresse /healthz ab, die in nginx/default.conf extra
-    # dafuer eingerichtet wurde. Bewusst ueber Port 80 ohne
-    # Verschluesselung: Geprueft werden soll, ob nginx antwortet — nicht,
-    # ob das selbst ausgestellte Zertifikat gefaellt.
+    # dafür eingerichtet wurde. Bewusst über Port 80 ohne
+    # Verschlüsselung: Geprüft werden soll, ob nginx antwortet — nicht,
+    # ob das selbst ausgestellte Zertifikat gefällt.
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost/healthz"]
       interval: 15s
@@ -125,13 +125,13 @@ services:
     # nicht in der Null, sondern in rund 40 Einzelerlaubnissen des
     # Kernels ("Capabilities"), die sich einzeln wegnehmen lassen.
     #
-    # nginx ist der einzige Dienst hier, der als Nummer 0 laeuft. Das
+    # nginx ist der einzige Dienst hier, der als Nummer 0 läuft. Das
     # muss so sein: Der Hauptprozess startet Arbeitsprozesse und stuft
     # sie auf den harmlosen Benutzer "nginx" (Nummer 101) herunter — und
     # genau das darf nur root.
     #
     # Also nicht das Image wechseln, sondern root alles wegnehmen, was er
-    # dafuer nicht braucht. Welche fuenf uebrig bleiben, wurde durch
+    # dafür nicht braucht. Welche fünf übrig bleiben, wurde durch
     # Weglassen ermittelt, nicht nachgeschlagen: Jeder Startversuch nennt
     # den Kernel-Befehl, der abgelehnt wurde.
     #
@@ -143,25 +143,25 @@ services:
     #   + DAC_READ_SEARCH startet
     #
     # Der letzte Punkt ist der lehrreichste: wiki.key hat die Rechte 600
-    # (nur der Besitzer darf lesen) und gehoert Nummer 1000. nginx laeuft
+    # (nur der Besitzer darf lesen) und gehört Nummer 1000. nginx läuft
     # als Nummer 0, ist also nicht der Besitzer. Dass root solche Dateien
     # sonst trotzdem liest, ist keine Eigenschaft der Null, sondern die
     # Erlaubnis DAC_OVERRIDE — und die war weggenommen.
     #
-    # Zurueckgegeben wird die schwaechere Variante DAC_READ_SEARCH: nur
-    # lesen, nicht schreiben. Zum Einlesen des Schluessels genuegt das.
-    # Ausfuehrlich in docs/troubleshooting.md #5.
+    # Zurückgegeben wird die schwächere Variante DAC_READ_SEARCH: nur
+    # lesen, nicht schreiben. Zum Einlesen des Schlüssels genügt das.
+    # Ausführlich in docs/troubleshooting.md #5.
     #
     # NET_BIND_SERVICE tauchte NIE als Fehler auf, obwohl nginx die Ports
-    # 80 und 443 belegt. Die Regel "Ports unter 1024 nur fuer root" gilt
-    # im Container naemlich nicht — Docker schaltet sie ab
+    # 80 und 443 belegt. Die Regel "Ports unter 1024 nur für root" gilt
+    # im Container nämlich nicht — Docker schaltet sie ab
     # (/proc/sys/net/ipv4/ip_unprivileged_port_start ist 0 statt 1024).
     #
     # Die Erlaubnis bleibt trotzdem stehen: Sie ist kein Zuviel an
-    # Rechten, sondern genau die, die zu diesen Ports gehoert. Und sie
-    # macht den Stack unabhaengig von einer Docker-Voreinstellung, auf
+    # Rechten, sondern genau die, die zu diesen Ports gehört. Und sie
+    # macht den Stack unabhängig von einer Docker-Voreinstellung, auf
     # die man sich anderswo nicht verlassen kann. Nach Etappe 8 wiegt
-    # Portabilitaet schwerer als die letzte Zeile Sparsamkeit.
+    # Portabilität schwerer als die letzte Zeile Sparsamkeit.
     # ------------------------------------------------------------------
     cap_drop:
       - ALL
@@ -175,11 +175,11 @@ services:
       - no-new-privileges:true
 
 volumes:
-  # Von Compose verwaltet. Bewusst KEIN "external: true" mehr: dann muesste
+  # Von Compose verwaltet. Bewusst KEIN "external: true" mehr: dann müsste
   # das Volume auf jedem neuen Rechner erst von Hand angelegt werden. Compose
   # erzeugt es beim ersten Start selbst, unter dem Namen
   # <projektname>_wiki-db-data.
   #
-  # Der Preis dafuer: "docker compose down -v" loescht es. Der Schutz dagegen
-  # ist das taegliche Backup aus Etappe 7, nicht eine Zeile in dieser Datei.
+  # Der Preis dafür: "docker compose down -v" löscht es. Der Schutz dagegen
+  # ist das tägliche Backup aus Etappe 7, nicht eine Zeile in dieser Datei.
   wiki-db-data:

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #
-# Erzeugt ein selbst ausgestelltes Zertifikat fuer die lokale Nutzung.
+# Erzeugt ein selbst ausgestelltes Zertifikat für die lokale Nutzung.
 #
 # Aufruf:  ./scripts/zertifikat-erstellen.sh
 # Ergebnis: nginx/certs/wiki.crt und nginx/certs/wiki.key
 #
-# Diese Dateien gehoeren NICHT ins Repository — der private Schluessel ist
+# Diese Dateien gehören NICHT ins Repository — der private Schlüssel ist
 # ein Geheimnis. Auf einem neuen Rechner wird das Skript einfach erneut
 # aufgerufen.
 
@@ -28,11 +28,11 @@ fi
 echo "Erzeuge Zertifikat fuer localhost, gueltig $GUELTIG_TAGE Tage..."
 
 # -x509   selbst unterschriebenes Zertifikat statt eines Antrags
-# -nodes  privaten Schluessel nicht zusaetzlich mit Passwort schuetzen
-#         (sonst muesste bei jedem nginx-Start jemand das Passwort eintippen)
+# -nodes  privaten Schlüssel nicht zusätzlich mit Passwort schützen
+#         (sonst müsste bei jedem nginx-Start jemand das Passwort eintippen)
 # -subj   Angaben zum Inhaber, ohne interaktive Nachfragen
-# subjectAltName  fuer welche Namen das Zertifikat gilt. Moderne Browser
-#         ignorieren den CN und schauen ausschliesslich hier hinein.
+# subjectAltName  für welche Namen das Zertifikat gilt. Moderne Browser
+#         ignorieren den CN und schauen ausschließlich hier hinein.
 openssl req -x509 -nodes \
     -newkey rsa:2048 \
     -keyout "$CERT_DIR/wiki.key" \
@@ -42,7 +42,7 @@ openssl req -x509 -nodes \
     -addext "subjectAltName=DNS:localhost,DNS:ubuntu2404vbox,IP:127.0.0.1" \
     2>/dev/null
 
-# Der private Schluessel geht niemanden sonst etwas an.
+# Der private Schlüssel geht niemanden sonst etwas an.
 chmod 600 "$CERT_DIR/wiki.key"
 chmod 644 "$CERT_DIR/wiki.crt"
 

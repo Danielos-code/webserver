@@ -105,25 +105,25 @@ sonst dauerhaft auf der Platte liegen.
 ## Docker Compose
 
 Beschreibt den kompletten Stack in `docker-compose.yml`. Alle Befehle werden im
-Verzeichnis ausgefuehrt, in dem diese Datei liegt.
+Verzeichnis ausgeführt, in dem diese Datei liegt.
 
 | Befehl | Zweck |
 |---|---|
 | `docker compose up -d` | Alles starten (im Hintergrund) |
-| `docker compose down` | Alles stoppen und Container loeschen — **Volumes bleiben** |
+| `docker compose down` | Alles stoppen und Container löschen — **Volumes bleiben** |
 | `docker compose down -v` | Dasselbe, **plus alle Volumes des Projekts** — Daten weg |
 | `docker compose ps` | Status der Services |
 | `docker compose logs <service>` | Logs eines Services |
 | `docker compose logs -f` | Alle Logs laufend mitlesen |
 | `docker compose restart <service>` | Einzelnen Service neu starten |
-| `docker compose config` | Datei mit aufgeloesten Variablen anzeigen |
+| `docker compose config` | Datei mit aufgelösten Variablen anzeigen |
 | `docker compose pull` | Neuere Images holen |
 
 Compose benennt alles nach dem Projekt, und das ist der Ordnername:
 `webserver_default` (Netzwerk), `webserver-db-1` (Container).
-Im Netzwerk heissen die Container aber nach ihrem Service — also `db` und `wiki`.
+Im Netzwerk heißen die Container aber nach ihrem Service — also `db` und `wiki`.
 
-Ein eigener `networks:`-Abschnitt ist nicht noetig: Compose legt fuer das
+Ein eigener `networks:`-Abschnitt ist nicht nötig: Compose legt für das
 Projekt automatisch ein Netzwerk an.
 
 Variablen kommen aus der Datei `.env` im selben Verzeichnis, die Compose von
@@ -139,13 +139,13 @@ POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD fehlt}
 
 | Befehl | Zweck |
 |---|---|
-| `docker compose exec nginx nginx -t` | Konfiguration auf Fehler pruefen |
+| `docker compose exec nginx nginx -t` | Konfiguration auf Fehler prüfen |
 | `docker compose exec nginx nginx -s reload` | Konfiguration neu einlesen, ohne Unterbrechung |
 | `docker compose restart nginx` | Container komplett neu starten |
 | `docker compose logs nginx` | Zugriffe und Fehler ansehen |
 
-Eine geaenderte Konfigurationsdatei wirkt **nicht** von selbst. Erst `-t`
-pruefen, dann `-s reload`.
+Eine geänderte Konfigurationsdatei wirkt **nicht** von selbst. Erst `-t`
+prüfen, dann `-s reload`.
 
 Die wichtigste Zeile der Konfiguration:
 
@@ -162,11 +162,11 @@ funktioniert, weil beide im selben Compose-Netzwerk liegen.
 |---|---|---|
 | **502** Bad Gateway | der Proxy | Hintermann nicht erreichbar oder antwortet Unsinn |
 | **504** Gateway Timeout | der Proxy | Hintermann da, aber zu langsam |
-| **413** Payload Too Large | der Proxy | Upload groesser als `client_max_body_size` |
-| **404** Not Found | die Anwendung | laeuft, aber diese Seite gibt es nicht |
-| **500** Internal Server Error | die Anwendung | laeuft, ist aber gestolpert |
+| **413** Payload Too Large | der Proxy | Upload größer als `client_max_body_size` |
+| **404** Not Found | die Anwendung | läuft, aber diese Seite gibt es nicht |
+| **500** Internal Server Error | die Anwendung | läuft, ist aber gestolpert |
 
-Faustregel: **5xx vom Proxy heisst Infrastrukturproblem, 4xx und 500 heissen
+Faustregel: **5xx vom Proxy heißt Infrastrukturproblem, 4xx und 500 heißen
 Anwendungsproblem.** Das grenzt die Suche sofort ein.
 
 ## Caching in Nginx
@@ -174,8 +174,8 @@ Anwendungsproblem.** Das grenzt die Suche sofort ein.
 | Befehl | Zweck |
 |---|---|
 | `curl -sk -I https://localhost/_assets/js/app.js \| grep -i x-cache` | Kam die Antwort aus dem Speicher? |
-| `docker compose exec nginx du -sh /var/cache/nginx/wiki` | Wie gross ist der Speicher? |
-| `docker compose exec nginx find /var/cache/nginx/wiki -type f \| wc -l` | Wie viele Eintraege? |
+| `docker compose exec nginx du -sh /var/cache/nginx/wiki` | Wie groß ist der Speicher? |
+| `docker compose exec nginx find /var/cache/nginx/wiki -type f \| wc -l` | Wie viele Einträge? |
 | `docker compose exec nginx rm -rf /var/cache/nginx/wiki/*` | Speicher leeren |
 
 Werte von `X-Cache-Status`:
@@ -185,7 +185,7 @@ Werte von `X-Cache-Status`:
 | `MISS` | war nicht im Speicher, wurde beim Hintermann geholt |
 | `HIT` | kam aus dem Speicher |
 | `EXPIRED` | war da, aber zu alt — neu geholt |
-| `BYPASS` | absichtlich uebergangen |
+| `BYPASS` | absichtlich übergangen |
 | `STALE` | veralteter Eintrag, weil der Hintermann nicht erreichbar war |
 
 Was die Anwendung selbst erlaubt, steht in ihren Antwortkopfzeilen:
@@ -197,8 +197,8 @@ curl -sk -I https://localhost/_assets/js/app.js | grep -i cache-control
 
 Fehlt `cache-control`, ist das eine Ansage: nicht zwischenspeichern.
 
-**Regel:** Nur zwischenspeichern, was fuer alle Besucher gleich ist und sich
-selten aendert. Seiten, die fuer angemeldete Benutzer anders aussehen, gehoeren
+**Regel:** Nur zwischenspeichern, was für alle Besucher gleich ist und sich
+selten ändert. Seiten, die für angemeldete Benutzer anders aussehen, gehören
 nie in einen Proxy-Cache — er kennt nur die Adresse, nicht den Betrachter.
 
 ## Netzwerke
@@ -209,14 +209,14 @@ nie in einen Proxy-Cache — er kennt nur die Adresse, nicht den Betrachter.
 | `docker network create <name>` | Eigenes Netzwerk anlegen |
 | `docker network connect <netz> <container>` | Container in ein Netzwerk hängen |
 | `docker network disconnect <netz> <container>` | Container aus einem Netzwerk nehmen |
-| `docker network inspect <netz>` | Wer haengt drin, mit welcher IP? |
+| `docker network inspect <netz>` | Wer hängt drin, mit welcher IP? |
 | `docker run --network <netz> ...` | Container gleich im richtigen Netzwerk starten |
 
 Im **Standardnetzwerk** `bridge` werden Containernamen **nicht** aufgelöst.
 In **selbst angelegten** Netzwerken schon — dort betreibt Docker einen
 eingebauten DNS-Server. Deshalb funktioniert `DB_HOST=db`.
 
-Namen pruefen, von einem Wegwerf-Container aus:
+Namen prüfen, von einem Wegwerf-Container aus:
 
 ```bash
 docker run --rm --network wiki-net alpine getent hosts db
@@ -277,14 +277,14 @@ Das Semikolon beendet die Anweisung — ohne es wird nicht ausgeführt.
 |---|---|
 | `./scripts/zertifikat-erstellen.sh` | Selbst ausgestelltes Zertifikat erzeugen |
 | `openssl x509 -in datei.crt -noout -subject -issuer -dates` | Zertifikat ansehen |
-| `openssl x509 -in datei.crt -noout -ext subjectAltName` | Fuer welche Namen gilt es? |
+| `openssl x509 -in datei.crt -noout -ext subjectAltName` | Für welche Namen gilt es? |
 | `echo \| openssl s_client -connect localhost:443 -servername localhost` | Was liefert der Server aus? |
-| `curl -k https://localhost` | Verbinden **ohne** den Ausweis zu pruefen |
-| `curl https://localhost` | Verbinden **mit** Pruefung |
+| `curl -k https://localhost` | Verbinden **ohne** den Ausweis zu prüfen |
+| `curl https://localhost` | Verbinden **mit** Prüfung |
 
 Der Vergleich der letzten beiden Zeilen trennt die zwei Aufgaben von HTTPS:
-Mit `-k` gelingt die Verbindung, ohne `-k` nicht. Verschluesselt ist sie in
-beiden Faellen gleich stark — nur der Ausweis ist nicht nachpruefbar.
+Mit `-k` gelingt die Verbindung, ohne `-k` nicht. Verschlüsselt ist sie in
+beiden Fällen gleich stark — nur der Ausweis ist nicht nachprüfbar.
 
 Ein Zertifikat ist **selbst ausgestellt**, wenn `subject` und `issuer`
 identisch sind.
@@ -295,9 +295,9 @@ identisch sind.
 
 | Befehl | Zweck |
 |---|---|
-| `./scripts/backup.sh` | Dump erzeugen, pruefen, alte Sicherungen aufraeumen |
+| `./scripts/backup.sh` | Dump erzeugen, prüfen, alte Sicherungen aufräumen |
 | `./scripts/restore.sh` | Vorhandene Sicherungen auflisten |
-| `./scripts/restore.sh <datei>` | Sicherung zurueckspielen (fragt nach) |
+| `./scripts/restore.sh <datei>` | Sicherung zurückspielen (fragt nach) |
 
 ### Von Hand
 
@@ -305,14 +305,14 @@ identisch sind.
 |---|---|
 | `docker compose exec -T db pg_dump -U postgres wiki > datei.sql` | Dump erzeugen |
 | `docker compose exec -T db psql -U postgres wiki < datei.sql` | Dump einspielen |
-| `docker compose exec -T db psql -U postgres -c "DROP DATABASE wiki;"` | Datenbank loeschen |
+| `docker compose exec -T db psql -U postgres -c "DROP DATABASE wiki;"` | Datenbank löschen |
 | `docker compose exec -T db psql -U postgres -c "CREATE DATABASE wiki;"` | Datenbank anlegen |
 
-Das `-T` ist nicht optional: ohne haengt Docker ein Terminal an, das
-Zeilenenden veraendert. Die Datei sieht dann richtig aus, laesst sich aber
+Das `-T` ist nicht optional: ohne hängt Docker ein Terminal an, das
+Zeilenenden verändert. Die Datei sieht dann richtig aus, lässt sich aber
 nicht sauber einspielen.
 
-Vor `DROP DATABASE` muss `wiki` gestoppt werden — PostgreSQL loescht keine
+Vor `DROP DATABASE` muss `wiki` gestoppt werden — PostgreSQL löscht keine
 Datenbank, mit der noch jemand verbunden ist:
 
 ```bash
@@ -321,7 +321,7 @@ docker compose stop wiki
 
 Ein Dump ist **kein Abbild der Dateien**, sondern eine Bauanleitung aus
 SQL-Anweisungen. Das Volume-Verzeichnis zu kopieren ist **kein** taugliches
-Backup, solange die Datenbank laeuft.
+Backup, solange die Datenbank läuft.
 
 ## Windows mit WSL2
 
@@ -332,12 +332,12 @@ Backup, solange die Datenbank laeuft.
 | `wsl -l -v` | PowerShell | Welche Distributionen gibt es? |
 | `wsl` | PowerShell | In die Linux-Shell wechseln |
 
-Docker Desktop muss den `docker`-Befehl ausdruecklich in die Distribution
+Docker Desktop muss den `docker`-Befehl ausdrücklich in die Distribution
 hineinreichen: *Settings -> Resources -> WSL Integration* einschalten, dann
-**die WSL-Shell neu oeffnen** — eine laufende Shell hat ihren PATH beim Start
+**die WSL-Shell neu öffnen** — eine laufende Shell hat ihren PATH beim Start
 bekommen.
 
-**Das Repository gehoert ins Linux-Dateisystem:**
+**Das Repository gehört ins Linux-Dateisystem:**
 
 ```bash
 cd ~/Projekte          # richtig
@@ -349,14 +349,14 @@ cd /mnt/c/Users/...    # falsch: langsam, Rechteprobleme
 | Symptom | Ursache | Lösung |
 |---|---|---|
 | `bad interpreter: /bin/bash^M` | Datei hat CRLF statt LF | `.gitattributes` mit `*.sh text eol=lf` |
-| `sudo apt update`: `Network is unreachable` bei IPv6-Adressen | `sudo` raeumt die geerbten Proxy-Variablen weg | Proxy in `/etc/apt/apt.conf.d/95proxies` eintragen |
+| `sudo apt update`: `Network is unreachable` bei IPv6-Adressen | `sudo` räumt die geerbten Proxy-Variablen weg | Proxy in `/etc/apt/apt.conf.d/95proxies` eintragen |
 | `docker` nicht gefunden | WSL-Integration aus | Docker Desktop -> Resources -> WSL Integration |
 
-Die Umgebung pruefen:
+Die Umgebung prüfen:
 
 ```bash
 env | grep -i proxy          # was die Shell kennt
-sudo env | grep -i proxy     # was sudo davon durchlaesst (meist nichts)
+sudo env | grep -i proxy     # was sudo davon durchlässt (meist nichts)
 ```
 
 ## PostgreSQL-Fehlercodes
@@ -374,12 +374,12 @@ hergibt.
 
 | Befehl | Zweck |
 |---|---|
-| `systemctl is-active <dienst>` | Laeuft der Dienst? |
+| `systemctl is-active <dienst>` | Läuft der Dienst? |
 | `systemctl status <dienst>` | Zustand und letzte Logzeilen |
-| `sudo systemctl daemon-reload` | Unit-Dateien neu einlesen (nach jeder Aenderung) |
+| `sudo systemctl daemon-reload` | Unit-Dateien neu einlesen (nach jeder Änderung) |
 | `sudo systemctl enable --now <timer>` | Beim Systemstart aktivieren und sofort starten |
-| `sudo systemctl start <dienst>` | Von Hand ausloesen |
-| `systemctl list-timers <timer>` | Wann laeuft der Timer das naechste Mal? |
+| `sudo systemctl start <dienst>` | Von Hand auslösen |
+| `systemctl list-timers <timer>` | Wann läuft der Timer das nächste Mal? |
 | `journalctl -u <dienst> -n 20 --no-pager` | Logbuch eines Dienstes |
 | `journalctl -u <dienst> -f` | Laufend mitlesen |
 
@@ -393,8 +393,8 @@ Die Aufteilung bei geplanten Aufgaben:
 | `<name>.service` | **was** getan wird |
 | `<name>.timer` | **wann** es getan wird |
 
-`Persistent=true` im Timer holt Laeufe nach, die ausgefallen sind, weil der
-Rechner zu dem Zeitpunkt aus war. Auf einem Rechner, der nicht durchlaeuft,
+`Persistent=true` im Timer holt Läufe nach, die ausgefallen sind, weil der
+Rechner zu dem Zeitpunkt aus war. Auf einem Rechner, der nicht durchläuft,
 ist das der entscheidende Unterschied zu cron.
 
 ## Shell-Skripte
@@ -404,16 +404,16 @@ ist das der entscheidende Unterschied zu cron.
 | `set -euo pipefail` | Bei Fehlern abbrechen statt weiterlaufen |
 | `set -e` | Abbruch bei jedem fehlgeschlagenen Befehl |
 | `set -u` | Nicht gesetzte Variable ist ein Fehler |
-| `set -o pipefail` | Ein Fehler mitten in einer Pipe faellt nicht unter den Tisch |
+| `set -o pipefail` | Ein Fehler mitten in einer Pipe fällt nicht unter den Tisch |
 
-Eigenen Projektordner im Skript ermitteln, damit es von ueberall aufrufbar ist:
+Eigenen Projektordner im Skript ermitteln, damit es von überall aufrufbar ist:
 
 ```bash
 PROJEKT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ```
 
-**Achtung bei `pipefail`:** Befehle, die absichtlich frueh aufhoeren zu lesen
-(`head`, `grep -q`, `tail`), loesen bei ihrem Vorgaenger `SIGPIPE` aus —
+**Achtung bei `pipefail`:** Befehle, die absichtlich früh aufhören zu lesen
+(`head`, `grep -q`, `tail`), lösen bei ihrem Vorgänger `SIGPIPE` aus —
 Exit-Status 141. Mit `pipefail` gilt die ganze Pipe dann als gescheitert,
 obwohl nichts kaputt ist. Siehe Troubleshooting #3.
 

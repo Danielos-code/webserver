@@ -9,7 +9,7 @@
 # Standard: Git entscheidet selbst, was Text ist, und speichert intern LF.
 * text=auto eol=lf
 
-# Diese Dateien MUESSEN LF haben, auch unter Windows — sie laufen in
+# Diese Dateien MÜSSEN LF haben, auch unter Windows — sie laufen in
 # Linux-Containern oder in WSL2.
 *.sh       text eol=lf
 *.conf     text eol=lf
@@ -18,7 +18,7 @@
 .env*      text eol=lf
 Dockerfile text eol=lf
 
-# Binaerdateien nicht anfassen.
+# Binärdateien nicht anfassen.
 *.png binary
 *.jpg binary
 *.gz  binary

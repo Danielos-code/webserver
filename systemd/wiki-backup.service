@@ -12,7 +12,7 @@ After=docker.service
 Requires=docker.service
 
 [Service]
-# oneshot = laeuft, erledigt seine Arbeit, endet. Kein Dauerdienst.
+# oneshot = läuft, erledigt seine Arbeit, endet. Kein Dauerdienst.
 Type=oneshot
 User=admini
 WorkingDirectory=/home/admini/Projekte/webserver

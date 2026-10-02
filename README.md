@@ -261,7 +261,7 @@ ls -1t backup/*.sql.gz | head -1        # zeigt die neueste Sicherung
 ```
 
 Die Datei auf den Zielrechner bringen — USB-Stick, Netzlaufwerk, E-Mail. Sie
-ist rund 16 KB gross.
+ist rund 16 KB groß.
 
 **Auf dem Zielrechner:**
 
@@ -269,10 +269,10 @@ ist rund 16 KB gross.
 ./scripts/restore.sh backup/wiki-….sql.gz
 ```
 
-Das Skript fragt vor dem Ueberschreiben nach und sichert zuvor den dortigen
+Das Skript fragt vor dem Überschreiben nach und sichert zuvor den dortigen
 Stand.
 
-> Der Dump enthaelt **alles**: Artikel, Benutzerkonten, Einstellungen. Nach dem
+> Der Dump enthält **alles**: Artikel, Benutzerkonten, Einstellungen. Nach dem
 > Einspielen gelten auf dem Zielrechner die Zugangsdaten des Quellrechners.
 
 ---
@@ -298,6 +298,7 @@ Stand.
 └── docs/
     ├── entscheidungen.md       Getroffene Festlegungen mit Begründung
     ├── troubleshooting.md      Aufgetretene Probleme und ihre Diagnose
+    ├── bruchtests.md           Absichtlich herbeigeführte Fehler, je Etappe
     ├── befehle.md              Befehlsreferenz
     └── diagramme/              PlantUML-Ablaufdiagramme
 ```
@@ -310,8 +311,26 @@ Stand.
 |---|---|
 | [`docs/entscheidungen.md`](docs/entscheidungen.md) | Warum etwas so gebaut ist — mit den verworfenen Alternativen |
 | [`docs/troubleshooting.md`](docs/troubleshooting.md) | Echte Probleme aus dem Aufbau, mit Diagnoseweg |
+| [`docs/bruchtests.md`](docs/bruchtests.md) | Pro Etappe ein absichtlich herbeigeführter Fehler, mit gemessener Ausgabe |
 | [`docs/befehle.md`](docs/befehle.md) | Befehlsreferenz zu Docker, PostgreSQL, systemd, Linux, Git |
 | [`LERNPLAN.md`](LERNPLAN.md) | Der Aufbauplan, nach dem das Projekt entstanden ist |
+
+### Die Commit-Historie lesen
+
+Die Historie ist nicht nachträglich geglättet. Sie zeigt den tatsächlichen
+Verlauf, einschließlich der Umwege.
+
+- Commits zu einer Etappe aus dem [Lernplan](LERNPLAN.md) beginnen mit ihr,
+  z.B. `Etappe 9: ...`. Ein Commit mit `... abgeschlossen` schließt eine
+  Etappe ab. Commits ohne Etappe sind Arbeiten quer durchs Projekt, etwa
+  `Interne Hostnamen anonymisiert`.
+- Die Reihenfolge folgt nicht der Nummerierung. 5a und 5b wurden nachträglich
+  eingeschoben und entstanden nach Etappe 7, Etappe 6 (Geheimnisse) wurde in
+  Etappe 4 vorgezogen ([E5](docs/entscheidungen.md)).
+- Nachträge heißen so. `Etappe 9: Bruchtest nachgeholt, E1 ist jetzt belegt
+  statt behauptet` ergänzt eine Etappe, die schon als abgeschlossen galt.
+- Wo vorher etwas nur behauptet war und später gemessen wurde, steht das in
+  den Dokumenten dabei.
 
 ---
 
@@ -324,6 +343,7 @@ Stand.
 | `502 Bad Gateway` | Wiki.js läuft nicht | `docker compose logs wiki` |
 | Browser warnt vor dem Zertifikat | selbst ausgestellt | erwartetes Verhalten, siehe Schritt 5 |
 | `nginx` startet in einer Schleife, Log zeigt `Permission denied` beim Schlüssel | fehlende Capability `DAC_READ_SEARCH` | [Troubleshooting #5](docs/troubleshooting.md) |
+| Änderung an `nginx/default.conf` wirkt nicht, obwohl `reload` erfolgreich war | Container hält noch die alte Datei fest | `docker compose restart nginx`, siehe [Troubleshooting #6](docs/troubleshooting.md) |
 | Dienst steht auf `unhealthy` | Healthcheck schlägt fehl | `docker inspect <container> --format '{{json .State.Health}}'` zeigt die letzten Läufe mit Ausgabe |
 
 Weitere, ausführlich dokumentierte Fälle in
