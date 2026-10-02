@@ -144,6 +144,23 @@ vertraue ich ihm?
 Troubleshooting-Log aus allen Bruchtests, aufgeräumte Historie.
 **Beantwortet:** Woran erkennt ein Fremder, ob hier gedacht wurde?
 
+**Was tatsächlich geschah:** Die Bestandsaufnahme ergab, dass sieben
+Bruchtests nirgends belegt waren — teils damals gemacht und nicht
+festgehalten, 5b bewusst übersprungen. Alle sieben wurden nachgeholt und
+gemessen. Drei kamen anders heraus als erwartet: Ein `docker ps` startet den
+gestoppten Docker wieder (0), Daten ohne Volume sind nicht gelöscht, sondern
+verwaist (2), und der „offensichtliche“ Cache-Fehler trat nur bei bestimmter
+Komprimierung auf, lieferte dann aber einem Fremden Administratorrechte (5b).
+Beim Nachholen kamen zwei neue Probleme zum Vorschein (Troubleshooting #6
+und #7), das zweite erst, als jemand das Wiki von außen ansehen sollte.
+
+Die Historie wurde **nicht** umgeschrieben. Sie zeigt die Umwege, und genau
+die sind der Nachweis.
+
+**Antwort auf die Frage:** Nicht am Ergebnis — ein laufendes Wiki lässt sich
+auch nach Anleitung bauen. Sondern daran, dass der Weg nicht geradlinig war
+und die Umwege festgehalten sind, jeweils mit dem Weg zur Ursache.
+
 ### Kür
 
 **Eigener Server — das eigentliche Ziel.** Ein kleiner VPS, von überall
@@ -161,3 +178,7 @@ Deployment nach Azure.
 Ab Etappe 3 läuft das Wiki. Ab da werden die Etappen **im Wiki selbst**
 dokumentiert: Docker lernen, indem man in dem Werkzeug über Docker schreibt, das
 man gerade mit Docker gebaut hat.
+
+**Wie es tatsächlich kam:** Die Etappen sind im Repository dokumentiert
+(`docs/`), nicht im Wiki. Das Wiki wurde stattdessen für andere Lerninhalte
+benutzt — Datenschutz, SQL, Netzplan, UML.
