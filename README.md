@@ -6,8 +6,17 @@ gesamten Stack.
 
 Entstanden als Lernprojekt: Ziel war nicht nur ein laufendes Wiki, sondern
 Docker, Container-Netzwerke, Volumes, Reverse Proxy, TLS und Datensicherung
-praktisch zu verstehen. Die getroffenen Entscheidungen und die unterwegs
-aufgetretenen Probleme sind in [`docs/`](docs/) dokumentiert.
+praktisch zu verstehen.
+
+Dieses Repo ist nicht geradlinig entstanden. Manches hat nicht auf Anhieb
+funktioniert, manches hat sich hingezogen, und einiges, was ich vorher für
+richtig hielt, war falsch. Diese Stellen sind nicht weggeräumt, sondern
+festgehalten, jeweils mit dem Weg zur Ursache: im
+[Troubleshooting-Log](docs/troubleshooting.md), in den
+[Bruchtests](docs/bruchtests.md) und in der
+[Commit-Historie](#die-commit-historie-lesen).
+
+![Das laufende Wiki im Browser: links die Seitenleiste mit den Artikeln, in der Mitte das Inhaltsverzeichnis, rechts der Artikel „Datenschutz“](docs/bilder/bildschirmfoto-wiki.png)
 
 ---
 
@@ -86,6 +95,16 @@ DB_PASSWORD=ein-eigenes-sicheres-passwort
 > Dieses Passwort wird beim **ersten** Start in der Datenbank angelegt. Wird es
 > später geändert, muss die Datenbank neu aufgesetzt oder das Passwort dort
 > ebenfalls geändert werden.
+
+Braucht der Rechner einen HTTP-Proxy, um ins Internet zu kommen, gehört
+dessen Adresse ebenfalls in die `.env`:
+
+```
+WIKI_PROXY=http://proxy.firmennetz.intern:3128
+```
+
+Sonst kann Wiki.js seine Sprachpakete nicht laden und zeigt Platzhalter wie
+`header.search` statt Beschriftungen ([Troubleshooting #7](docs/troubleshooting.md)).
 
 ### 3. TLS-Zertifikat erzeugen
 
@@ -299,6 +318,7 @@ Stand.
     ├── entscheidungen.md       Getroffene Festlegungen mit Begründung
     ├── troubleshooting.md      Aufgetretene Probleme und ihre Diagnose
     ├── bruchtests.md           Absichtlich herbeigeführte Fehler, je Etappe
+    ├── bilder/                 Bildschirmfoto für diese README
     ├── befehle.md              Befehlsreferenz
     └── diagramme/              PlantUML-Ablaufdiagramme
 ```
@@ -344,6 +364,7 @@ Verlauf, einschließlich der Umwege.
 | Browser warnt vor dem Zertifikat | selbst ausgestellt | erwartetes Verhalten, siehe Schritt 5 |
 | `nginx` startet in einer Schleife, Log zeigt `Permission denied` beim Schlüssel | fehlende Capability `DAC_READ_SEARCH` | [Troubleshooting #5](docs/troubleshooting.md) |
 | Änderung an `nginx/default.conf` wirkt nicht, obwohl `reload` erfolgreich war | Container hält noch die alte Datei fest | `docker compose restart nginx`, siehe [Troubleshooting #6](docs/troubleshooting.md) |
+| Oberfläche zeigt `header.search`, `page.toc` usw. | Sprachpakete nicht geladen, meist wegen Proxy | `WIKI_PROXY` in `.env` setzen, [Troubleshooting #7](docs/troubleshooting.md) |
 | Dienst steht auf `unhealthy` | Healthcheck schlägt fehl | `docker inspect <container> --format '{{json .State.Health}}'` zeigt die letzten Läufe mit Ausgabe |
 
 Weitere, ausführlich dokumentierte Fälle in

@@ -518,3 +518,98 @@ darin dürfen wechseln. Nicht umgesetzt, weil es im Alltag selten auftritt und
 `nginx -t` und `reload` prüfen, was der Container *sieht*, nicht was auf dem
 Host liegt. Nach einer Änderung über einen Bind Mount ist die Gegenprobe
 `nginx -T` im Container, nicht `cat` auf dem Host.
+
+---
+
+## #7 — Wiki.js zeigt Platzhalter wie `header.search` statt Beschriftungen
+
+**Etappe:** 10 (aufgefallen auf einem Bildschirmfoto für die README) ·
+**System:** Ubuntu 24.04 in VirtualBox, Netz mit HTTP-Proxy
+
+### Symptom
+
+Die Oberfläche funktioniert, aber statt Texten stehen interne Schlüssel da:
+`header.search`, `sidebar.mainMenu`, `page.toc`, `comments.viewDiscussion`.
+Das Protokoll zeigt regelmäßig:
+
+```
+[MASTER] info: Syncing locales with Graph endpoint...
+[MASTER] error: Syncing locales with Graph endpoint: [ FAILED ]
+```
+
+### Diagnose
+
+Was in der Datenbank an Sprachen liegt:
+
+```
+ code |  name   | zeichen
+------+---------+---------
+ en   | English |       2
+```
+
+Zwei Zeichen, also ein leeres `{}`. Im Image liegen keine Sprachdateien.
+Wiki.js bringt selbst Englisch nicht mit, sondern lädt es von
+`graph.requarks.io` nach.
+
+Erreichbarkeit aus dem Container, gemessen mit Node.js im Wiki-Container:
+
+| Weg | Ergebnis |
+|---|---|
+| direkt | `ETIMEDOUT` |
+| über den Proxy (Tunnel per `CONNECT`) | Proxy antwortet `200` |
+
+Der Container kennt keinen Proxy (`docker compose exec wiki env | grep -i proxy`
+ist leer). Dasselbe Muster wie bei [#1](#1--docker-run-scheitert-mit-io-timeout-obwohl-apt-und-curl-funktionieren):
+Der Host kennt den Proxy, aber ein Prozess, der nicht aus der Login-Shell
+stammt, erbt ihn nicht.
+
+### Die naheliegende Lösung reicht nicht
+
+Wiki.js ruft die Sprachen über die Bibliothek `apollo-fetch` ab. Derselbe
+Abruf, einmalig im Container ausgeführt:
+
+| Umgebung | Ergebnis |
+|---|---|
+| nichts gesetzt | `fetch failed` |
+| `HTTPS_PROXY` gesetzt | `fetch failed` |
+| `HTTPS_PROXY` + `NODE_USE_ENV_PROXY=1` | OK, 70 Sprachen |
+
+Node.js (hier Version 24) beachtet die übliche Variable `HTTPS_PROXY` nicht
+von sich aus. Erst mit `NODE_USE_ENV_PROXY=1` schaltet es das ein. Wer nur
+`HTTPS_PROXY` setzt, hätte geschlossen, der Proxy sei das Problem gar nicht.
+
+### Lösung
+
+In der `docker-compose.yml` beim Dienst `wiki`:
+
+```yaml
+NODE_USE_ENV_PROXY: "1"
+HTTPS_PROXY: ${WIKI_PROXY:-}
+NO_PROXY: localhost,127.0.0.1,db,nginx
+```
+
+Die Proxy-Adresse ist maschinenspezifisch und steht in der `.env`
+(`WIKI_PROXY=...`), Vorlage in `.env.example`. Auf einem Rechner ohne Proxy
+bleibt sie leer. Gemessen: Ein leerer Wert verhält sich genauso wie gar keine
+Angabe, Wiki.js versucht es dann direkt.
+
+`NO_PROXY` sorgt dafür, dass der Healthcheck (`http://localhost:3000/healthz`)
+und Verbindungen zu den anderen Diensten nie über den Proxy laufen.
+
+Nach `docker compose up -d wiki`:
+
+```
+[MASTER] info: Pulled latest locale updates for English from Graph endpoint: [ COMPLETED ]
+[MASTER] info: Syncing locales with Graph endpoint: [ COMPLETED ]
+
+ code | zeichen
+------+---------
+ en   |   42852
+```
+
+### Lehre daraus
+
+Ein Fehler, der nur als Zeile im Protokoll auftaucht, fällt monatelang nicht
+auf. Hier fiel er erst auf, als jemand Fremdes das Wiki sehen sollte, auf
+einem Bildschirmfoto. Und: Eine Umgebungsvariable zu setzen heißt nicht, dass
+das Programm sie auch liest.

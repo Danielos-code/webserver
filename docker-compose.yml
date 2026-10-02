@@ -67,6 +67,18 @@ services:
       DB_USER: postgres
       DB_PASS: ${DB_PASSWORD:?DB_PASSWORD fehlt - .env anlegen, siehe .env.example}
       DB_NAME: wiki
+
+      # Wiki.js lädt seine Sprachpakete aus dem Internet nach — sogar
+      # Englisch, im Image liegt keines. Hinter einem Proxy scheiterte das,
+      # und die Oberfläche zeigte nur Platzhalter wie "header.search".
+      #
+      # Node.js 24 beachtet HTTPS_PROXY nur, wenn NODE_USE_ENV_PROXY=1
+      # gesetzt ist. Die Adresse selbst ist maschinenspezifisch und steht
+      # in der .env; ohne Proxy bleibt sie leer und Wiki.js geht direkt.
+      # Ausführlich in docs/troubleshooting.md #7.
+      NODE_USE_ENV_PROXY: "1"
+      HTTPS_PROXY: ${WIKI_PROXY:-}
+      NO_PROXY: localhost,127.0.0.1,db,nginx
     restart: unless-stopped
 
     # Wiki.js bringt einen eigenen Endpunkt dafür mit.
