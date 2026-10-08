@@ -204,8 +204,12 @@ Als Faustregel für dieses Projekt:
 
 ### Offen
 
-Ob ein Dateikopie des Volume-Verzeichnisses ein taugliches Backup ergibt, ist
+Ob eine Dateikopie des Volume-Verzeichnisses ein taugliches Backup ergibt, ist
 noch nicht geklärt — siehe Etappe 7.
+
+**Geklärt in [E7](#e7--logischer-dump-statt-dateikopie-täglich-per-systemd-timer):**
+Nein. Eine Dateikopie im laufenden Betrieb ist in sich widersprüchlich,
+gesichert wird deshalb per logischem Dump.
 
 ---
 
@@ -289,6 +293,10 @@ des Rechners wieder, aber nicht, wenn sie absichtlich gestoppt wurden.
 `external: true` bedeutet, dass das Volume auf einer neuen Maschine vorher von
 Hand angelegt werden muss. Für den Umzug in Etappe 8 ist das ungünstig und
 wird dort zusammen mit dem Backup-Verfahren aus Etappe 7 neu bewertet.
+
+**Behoben in [E11](#e11--portabilität-was-der-zweite-rechner-aufgedeckt-hat):**
+Das Volume wird jetzt von Compose verwaltet, die vorhandenen Daten wurden per
+Dump umgezogen.
 
 ---
 
@@ -463,6 +471,10 @@ schützt gegen versehentliches Löschen, nicht gegen Plattenschaden, kaputte VM
 oder Diebstahl. Die übliche Regel lautet **3-2-1**: drei Kopien, zwei Medien,
 eine davon an einem anderen Ort. Wird in Etappe 8 aufgegriffen, wenn ohnehin
 ein zweiter Rechner ins Spiel kommt.
+
+**Teilweise geschlossen in [E10](#e10--zwei-getrennte-installationen-inhalte-wandern-per-dump):**
+Ein Dump auf dem zweiten Rechner liegt auf einer anderen Festplatte, damit ist
+die „2“ erfüllt. Ein wirklich anderer Ort fehlt weiterhin.
 
 ---
 
